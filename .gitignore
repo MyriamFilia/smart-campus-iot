@@ -1,4 +1,4 @@
-# Python
+﻿# Python
 __pycache__/
 *.pyc
 .venv/
@@ -8,5 +8,13 @@ venv/
 .env
 .env.*
 !.env.example
+*.key
+*.p12
+
+# Smart Campus
+.env
+.env.*
+!.env.example
+secrets/
 *.key
 *.p12
