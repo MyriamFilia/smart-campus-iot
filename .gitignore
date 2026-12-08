@@ -4,13 +4,6 @@ __pycache__/
 .venv/
 venv/
 
-# Secrets locaux
-.env
-.env.*
-!.env.example
-*.key
-*.p12
-
 # Smart Campus
 .env
 .env.*
