@@ -73,7 +73,7 @@ Les seuils définitifs de pic et de silence ainsi que le plafond de validité so
 
 | Livrable | Contrôle d’équipe |
 |---|---|
-| Tableau des mesures | Courbe en watts par compteur, moyenne des mesures valides par bâtiment, dernier relevé par compteur. Pour le jeu d’exemple, retrouver `800 W` à la date UTC indiquée. |
+| Tableau des mesures | Courbe en watts par compteur, moyenne des mesures valides par bâtiment sur des fenêtres de 15 minutes, dernier relevé par compteur. Pour le jeu d’exemple, retrouver `800 W` à la date UTC indiquée. |
 | Tableau des incidents | Journal par date, compteur, bâtiment, type et statut. Pour le nombre d’incidents ouverts, prendre le dernier statut de chaque `incident_id`. L’exemple de silence passe d’un incident ouvert à zéro après la reprise. |
 | Jeu de tests | Préparer des relevés normaux et un cas contrôlé par anomalie dans `tests/fixtures/`. Comparer les résultats attendus aux points enregistrés et aux tableaux. Noter le commit, les horaires et les preuves dans la recette. |
 | Option D | Vérifier sur la pile du groupe qu’une publication autorisée passe en TLS avec le bon certificat et qu’une publication sur le sujet d’un autre compteur est refusée. Vérifier aussi les refus de connexion anonyme et de connexion avec une autorité de test incorrecte. Contrôler l’isolation et les ports exposés. |
@@ -81,7 +81,44 @@ Les seuils définitifs de pic et de silence ainsi que le plafond de validité so
 
 Pour la version finale, le compte de chaque compteur publie uniquement sur son sujet. Node-RED dispose d’un compte d’abonnement. Les mots de passe, les jetons et les clés privées restent locaux.
 
-## 5. Relecture de la pull request
+## 5. Noms partagés par Grafana, Compose et Node-RED
+
+Ces noms sont écrits à l’identique dans `compose.yaml`, `.env.example`, le flux Node-RED et les fichiers de `grafana/`. Une différence d’une seule lettre suffit à laisser un panneau vide.
+
+### Valeurs des tags dans InfluxDB
+
+| Tag | Valeurs autorisées | Remarque |
+|---|---|---|
+| `batiment` | `B1`, `B2` | En majuscules, comme dans le JSON. Les minuscules sont réservées au sujet MQTT. |
+| `capteur` | `cpt-b1-01`, `cpt-b1-02`, `cpt-b2-01` | Identique au JSON et au sujet MQTT. |
+
+Les séries `mesures` et `incidents` utilisent les mêmes valeurs, pour que les filtres Grafana fonctionnent sur les deux tableaux.
+
+### InfluxDB et accès de Grafana
+
+| Élément | Valeur | Utilisé par |
+|---|---|---|
+| Organisation | `smart_campus` | Compose, Node-RED, source Grafana |
+| Bucket | `smart_campus` | Compose, Node-RED, source Grafana |
+| URL vue depuis Grafana | `http://influxdb:8086` | Source Grafana |
+| Langage de requête | Flux | Source Grafana |
+| Variable du jeton de lecture | `INFLUXDB_GRAFANA_READ_TOKEN` | `.env`, Compose, provisionnement Grafana |
+
+Le jeton de Grafana donne uniquement la lecture du bucket `smart_campus`. Sa valeur reste dans `.env`, qui n’est pas versionné. `.env.example` contient seulement le nom de la variable avec une valeur fictive.
+
+### Objets Grafana
+
+| Objet | Nom affiché | UID |
+|---|---|---|
+| Source de données | `InfluxDB Smart Campus` | `influxdb-smart-campus` |
+| Tableau des mesures (`grafana/dashboards/mesures.json`) | `Suivi énergétique` | `smart-campus-mesures` |
+| Tableau des incidents (`grafana/dashboards/incidents.json`) | `Incidents` | `smart-campus-incidents` |
+
+Les deux tableaux font référence à la source par son UID `influxdb-smart-campus`. Leurs filtres portent les noms de variables `batiment` et `capteur`.
+
+Les tableaux s’affichent en UTC (fuseau `utc` dans le JSON), comme les horodatages du rejeu. La moyenne par bâtiment est calculée sur des fenêtres de 15 minutes et porte le libellé « moyenne des mesures » : ce n’est pas la puissance totale du bâtiment.
+
+## 6. Relecture de la pull request
 
 - **Filia** vérifie que les trois sujets MQTT, le stockage et la vue des incidents concordent avec ce contrat.
 - **Sandrine** vérifie qu’elle dispose des noms des séries et champs nécessaires à ses graphiques et filtres.
