@@ -8,6 +8,12 @@ Le rejeu lit le CSV du cas `energie`, puis publie les mesures vers Mosquitto. No
 
 Le jeu officiel couvre 24 heures avec un relevé attendu toutes les 5 minutes par compteur. Les dates et valeurs de la recette finale proviennent du jeu généré avec la graine attribuée au groupe. Les dates et valeurs ci-dessous sont des exemples de développement.
 
+Constats sur le jeu fourni par l’enseignante (`generer_donnees.py --cas energie`) :
+
+- **Dates relatives à la génération.** Le fichier couvre les 24 heures qui précèdent le lancement du générateur. On le génère le jour du test, et la période choisie dans Grafana doit couvrir les dates du fichier, pas seulement « les dernières 24 h » du jour de la démonstration.
+- **Dates non arrondies.** Les relevés sont espacés de 5 minutes à partir de la minute de génération, par exemple `22:12:00Z` puis `22:17:00Z`. Ils ne tombent pas forcément sur `:00`, `:05` ou `:15`. Les fenêtres de 15 minutes de la moyenne regroupent donc les relevés compris dans chaque fenêtre, sans supposer d’alignement.
+- **Plusieurs messages au même instant.** Les trois compteurs partagent le même horodatage à chaque pas et sont rejoués à la suite.
+
 ## 2. Mesure reçue via MQTT
 
 | Compteur | Bâtiment dans le JSON | Sujet MQTT autorisé |
@@ -65,9 +71,9 @@ Exemples pour un silence ouvert puis résolu sur le même compteur :
 |---|---|---|
 | `pic` | Ouvrir à la première mesure valide qui dépasse le seuil du compteur. Résoudre au premier retour au seuil ou en dessous. | Deux relevés valides au-dessus du seuil puis un relevé normal donnent une ouverture et une résolution. |
 | `silence` | Après initialisation, suivre la dernière télémétrie cohérente de chaque compteur. Avancer le temps de référence avec les horodatages du rejeu. Un relevé de reprise cohérent résout l’incident. En cas de mesures au même instant, vérifier le silence après la prise en compte de ces mesures. | Dernier relevé à 10 h, autres compteurs actifs à 10 h 20, reprise à 10 h 30. Avec un délai de test de 20 min, attendre les deux événements illustrés ci-dessus. |
-| `valeur_impossible` | Enregistrer un événement avec le motif et la valeur observée. Ne pas écrire le point dans `mesures`. | Un relevé à `-500 W` produit `type=valeur_impossible`, `statut=invalide` et, par exemple, `detail="Puissance négative : -500 W"`. La moyenne reste inchangée par ce point. |
+| `valeur_impossible` | Une puissance est impossible si elle est négative **ou** supérieure au plafond de validité. Enregistrer un événement avec le motif et la valeur observée. Ne pas écrire le point dans `mesures`. | Un relevé à `-500 W` produit `type=valeur_impossible`, `statut=invalide` et, par exemple, `detail="Puissance négative : -500 W"`. Un relevé très au-dessus du plafond produit le même type avec `detail="Puissance supérieure au plafond : <valeur> W"`. Dans les deux cas, la moyenne et l’échelle des courbes restent inchangées par ce point. |
 
-Les seuils définitifs de pic et de silence ainsi que le plafond de validité sont à justifier sur le jeu du trinôme. Les 20 minutes ci-dessus servent au test de développement. Un arrêt complet des messages fige l’horloge de rejeu. La règle de silence couvre le cas où un compteur disparaît pendant que les autres continuent d’émettre.
+Les seuils définitifs de pic et de silence ainsi que le plafond de validité sont à justifier sur le jeu du trinôme, à partir de l’observation des données et non de valeurs recopiées, comme le demande la spécification. Les 20 minutes ci-dessus servent au test de développement. Dans le jeu fourni, une absence de données dure largement plus longtemps que ce délai, de l’ordre de deux heures sur un essai : le délai de 20 minutes la détecte, et le graphique de puissance doit montrer la ligne interrompue pendant ce trou. Un arrêt complet des messages fige l’horloge de rejeu. La règle de silence couvre le cas où un compteur disparaît pendant que les autres continuent d’émettre.
 
 ## 4. Ce que Grafana et la recette vérifient
 
