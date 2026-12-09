@@ -81,7 +81,7 @@ Les seuils définitifs de pic et de silence ainsi que le plafond de validité so
 |---|---|
 | Tableau des mesures | Courbe en watts par compteur, moyenne des mesures valides par bâtiment sur des fenêtres de 15 minutes, dernier relevé par compteur. Pour le jeu d’exemple, retrouver `800 W` à la date UTC indiquée. |
 | Tableau des incidents | Journal par date, compteur, bâtiment, type et statut. Pour le nombre d’incidents ouverts, prendre le dernier statut de chaque `incident_id`. L’exemple de silence passe d’un incident ouvert à zéro après la reprise. |
-| Jeu de tests | Préparer des relevés normaux et un cas contrôlé par anomalie dans `tests/fixtures/`. Comparer les résultats attendus aux points enregistrés et aux tableaux. Noter le commit, les horaires et les preuves dans la recette. |
+| Jeu de tests | Préparer dans `tests/fixtures/` des relevés normaux et des scénarios pour le pic, le silence et les valeurs impossibles. Tester séparément une puissance négative et une puissance supérieure au plafond de validité. Pour chaque valeur impossible, vérifier dans InfluxDB un événement `valeur_impossible` au statut `invalide` et l’absence de point dans `mesures` pour le même compteur au même horodatage UTC. Comparer les résultats attendus aux points enregistrés et aux tableaux. Noter le commit, les horaires et les preuves dans la recette. |
 | Option D | Vérifier sur la pile du groupe qu’une publication autorisée passe en TLS avec le bon certificat et qu’une publication sur le sujet d’un autre compteur est refusée. Vérifier aussi les refus de connexion anonyme et de connexion avec une autorité de test incorrecte. Contrôler l’isolation et les ports exposés. |
 | Reprise sur un environnement propre | Suivre le README pour recréer la configuration locale, lancer la pile et retrouver une mesure et les tableaux Grafana. Garder la preuve du résultat avec le commit testé. |
 
@@ -108,9 +108,9 @@ Les séries `mesures` et `incidents` utilisent les mêmes valeurs, pour que les 
 | Bucket | `smart_campus` | Compose, Node-RED, source Grafana |
 | URL vue depuis Grafana | `http://influxdb:8086` | Source Grafana |
 | Langage de requête | Flux | Source Grafana |
-| Variable du jeton de lecture | `INFLUXDB_GRAFANA_READ_TOKEN` | `.env`, Compose, provisionnement Grafana |
+| Variable du jeton de lecture | `INFLUXDB_READ_TOKEN` | Provisionnement Grafana |
 
-Le jeton de Grafana donne uniquement la lecture du bucket `smart_campus`. Sa valeur reste dans `.env`, qui n’est pas versionné. `.env.example` contient seulement le nom de la variable avec une valeur fictive.
+Au démarrage, Grafana lit le jeton depuis `/run/influx-read/token`, dans un volume Docker monté en lecture seule. La configuration Compose transmet sa valeur à Grafana via `INFLUXDB_READ_TOKEN`. Ce jeton donne uniquement accès en lecture au bucket `smart_campus`.
 
 ### Objets Grafana
 
