@@ -1,0 +1,13 @@
+user cpt-b1-01
+topic write campus/b1/energie/cpt-b1-01
+
+user cpt-b1-02
+topic write campus/b1/energie/cpt-b1-02
+
+user cpt-b2-01
+topic write campus/b2/energie/cpt-b2-01
+
+user node-red
+topic read campus/b1/energie/cpt-b1-01
+topic read campus/b1/energie/cpt-b1-02
+topic read campus/b2/energie/cpt-b2-01
