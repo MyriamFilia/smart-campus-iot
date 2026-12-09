@@ -108,6 +108,8 @@ services:
       - grafana-data:/var/lib/grafana
       - influx-read:/run/influx-read:ro
       - ./infra/grafana/influxdb.yaml:/etc/grafana/provisioning/datasources/influxdb.yaml:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     networks: [web, data]
     depends_on:
       influxdb:
