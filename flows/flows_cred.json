@@ -1,0 +1,6 @@
+{
+    "broker_mosquitto": {
+        "user": "${MQTT_USERNAME}",
+        "password": "${MQTT_PASSWORD}"
+    }
+}
