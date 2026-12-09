@@ -1,0 +1,135 @@
+name: smart-campus
+
+services:
+  mosquitto:
+    build: ./infra/mosquitto
+    environment:
+      MQTT_CPT_B1_01_PASSWORD: ${MQTT_CPT_B1_01_PASSWORD:?Renseigner MQTT_CPT_B1_01_PASSWORD}
+      MQTT_CPT_B1_02_PASSWORD: ${MQTT_CPT_B1_02_PASSWORD:?Renseigner MQTT_CPT_B1_02_PASSWORD}
+      MQTT_CPT_B2_01_PASSWORD: ${MQTT_CPT_B2_01_PASSWORD:?Renseigner MQTT_CPT_B2_01_PASSWORD}
+      MQTT_NODE_RED_PASSWORD: ${MQTT_NODE_RED_PASSWORD:?Renseigner MQTT_NODE_RED_PASSWORD}
+    ports:
+      - "127.0.0.1:${MQTT_TLS_PORT:-8883}:8883"
+    volumes:
+      - mosquitto-data:/mosquitto/data
+      - mqtt-ca:/mqtt-ca
+    networks: [mqtt]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mosquitto_sub -h localhost -p 8883 --cafile /mqtt-ca/ca.crt
+          -u node-red -P "$$MQTT_NODE_RED_PASSWORD"
+          -t campus/b1/energie/cpt-b1-01 -E -W 4
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  influxdb:
+    build: ./infra/influxdb
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUXDB_ADMIN_USER:?Renseigner INFLUXDB_ADMIN_USER}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_ADMIN_PASSWORD:?Renseigner INFLUXDB_ADMIN_PASSWORD}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_ADMIN_TOKEN:?Renseigner INFLUXDB_ADMIN_TOKEN}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUXDB_ORG:-smart_campus}
+      DOCKER_INFLUXDB_INIT_BUCKET: smart_campus
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+      - influxdb-config:/etc/influxdb2
+      - influx-write:/run/influx-write
+      - influx-read:/run/influx-read
+    networks: [data]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          test -s /run/influx-write/token && test -s /run/influx-read/token &&
+          influx ping --host http://127.0.0.1:8086
+      interval: 5s
+      timeout: 4s
+      retries: 10
+      start_period: 30s
+
+  node-red:
+    image: nodered/node-red:4.1.18-22
+    command: [--settings, /opt/smart-campus/settings.js]
+    environment:
+      FLOWS: ''
+      NODE_RED_ADMIN_USER: ${NODE_RED_ADMIN_USER:?Renseigner NODE_RED_ADMIN_USER}
+      NODE_RED_ADMIN_PASSWORD_HASH: ${NODE_RED_ADMIN_PASSWORD_HASH:?Renseigner NODE_RED_ADMIN_PASSWORD_HASH}
+      NODE_RED_CREDENTIAL_SECRET: ${NODE_RED_CREDENTIAL_SECRET:?Renseigner NODE_RED_CREDENTIAL_SECRET}
+      MQTT_HOST: mosquitto
+      MQTT_PORT: '8883'
+      MQTT_USERNAME: node-red
+      MQTT_PASSWORD: ${MQTT_NODE_RED_PASSWORD:?Renseigner MQTT_NODE_RED_PASSWORD}
+      MQTT_CA_FILE: /mqtt-ca/ca.crt
+      INFLUXDB_URL: http://influxdb:8086
+      INFLUXDB_ORG: ${INFLUXDB_ORG:-smart_campus}
+      INFLUXDB_BUCKET: smart_campus
+      PLAFOND_W: ${PLAFOND_W:-20000}
+    ports:
+      - "127.0.0.1:${NODE_RED_PORT:-1880}:1880"
+    volumes:
+      - node-red-data:/data
+      - mqtt-ca:/mqtt-ca:ro
+      - influx-write:/run/influx-write:ro
+      - ./flows:/opt/smart-campus/flows:ro
+      - ./infra/node-red/settings.js:/opt/smart-campus/settings.js:ro
+    networks: [mqtt, data]
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      influxdb:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:1880/auth/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+
+  grafana:
+    image: grafana/grafana:12.4.16
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        INFLUXDB_READ_TOKEN="$$(cat /run/influx-read/token)"
+        export INFLUXDB_READ_TOKEN
+        exec /run.sh
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?Renseigner GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Renseigner GRAFANA_ADMIN_PASSWORD}
+      INFLUXDB_ORG: ${INFLUXDB_ORG:-smart_campus}
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - influx-read:/run/influx-read:ro
+      - ./infra/grafana/influxdb.yaml:/etc/grafana/provisioning/datasources/influxdb.yaml:ro
+    networks: [web, data]
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:3000/api/health]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+
+networks:
+  mqtt:
+  web:
+  data:
+    internal: true
+
+volumes:
+  mosquitto-data:
+  mqtt-ca:
+  influxdb-data:
+  influxdb-config:
+  influx-write:
+  influx-read:
+  node-red-data:
+  grafana-data:
