@@ -6,7 +6,7 @@
 
 Le rejeu lit le CSV du cas `energie`, puis publie les mesures vers Mosquitto. Node-RED valide et traite les messages, puis écrit dans InfluxDB 2.x. Grafana lit les données dans le bucket `smart_campus` avec Flux. Noms des services Compose `mosquitto`, `node-red`, `influxdb` et `grafana`. Depuis le réseau de données Docker, l’adresse proposée pour la base est `http://influxdb:8086`.
 
-Le jeu du trinôme s’obtient avec le générateur du cas `energie`, la graine `2867`, une durée de 24 heures et un relevé attendu toutes les 5 minutes par compteur. Les horodatages absolus dépendent du moment de génération. Conserver le CSV utilisé avec les traces de la recette. La graine `42` et les relevés écrits à la main servent aux essais de développement.
+Le jeu du trinôme s’obtient avec le générateur du cas `energie`, la graine `1912061591` tirée au hasard par le groupe, une durée de 24 heures et un relevé attendu toutes les 5 minutes par compteur. Les horodatages absolus dépendent du moment de génération. Conserver le CSV utilisé avec les traces de la recette. La graine `42` et les relevés écrits à la main servent aux essais de développement.
 
 Constats sur le jeu fourni par l’enseignante (`generer_donnees.py --cas energie`) :
 
@@ -73,19 +73,19 @@ Exemples pour un silence ouvert puis résolu sur le même compteur :
 | `silence` | Après initialisation, suivre la dernière télémétrie cohérente de chaque compteur. Avancer le temps de référence avec les horodatages du rejeu. Un relevé de reprise cohérent résout l’incident. En cas de mesures au même instant, vérifier le silence après la prise en compte de ces mesures. | Dernier relevé à 10 h, autres compteurs actifs à 10 h 20, reprise à 10 h 30. Avec un délai de test de 20 min, attendre les deux événements illustrés ci-dessus. |
 | `valeur_impossible` | Une puissance est impossible si elle est négative **ou** supérieure au plafond de validité. Enregistrer un événement avec le motif et la valeur observée. Ne pas écrire le point dans `mesures`. | Un relevé à `-500 W` produit `type=valeur_impossible`, `statut=invalide` et, par exemple, `detail="Puissance négative : -500 W"`. Un relevé très au-dessus du plafond produit le même type avec `detail="Puissance supérieure au plafond : <valeur> W"`. Dans les deux cas, la moyenne et l’échelle des courbes restent inchangées par ce point. |
 
-### Paramètres de référence pour la graine `2867`
+### Paramètres de référence pour la graine `1912061591`
 
 | Règle | Paramètre de recette | Justification |
 |---|---|---|
-| Pic | **6 000 W**, valeur initiale commune aux trois compteurs. Ouvrir strictement au-dessus, résoudre au seuil ou en dessous. | Sur 24 générations avec des heures de départ différentes, les mesures ordinaires atteignent au plus **4 937,2 W**. Les trois relevés du pic sont tous à **8 540,5 W** ou plus. |
-| Silence | **20 minutes** sans relevé cohérent, selon l’horloge du rejeu. | Quatre pas de 5 minutes. Le trou observé entre deux relevés de `cpt-b2-01` est de **115 minutes**, soit 22 relevés manquants. |
-| Valeur impossible | Puissance **strictement négative** ou **strictement supérieure à 20 000 W**. Appliquer ce contrôle avant celui du pic. | Ce plafond conserve les pics attendus et écarte aussi le cas contrôlé de dépassement du plafond. Le jeu du trinôme contient une valeur négative à **−500 W**. |
+| Pic | **6 000 W**, valeur initiale commune aux trois compteurs. Ouvrir strictement au-dessus, résoudre au seuil ou en dessous. | Sur 24 générations avec des heures de départ différentes, les mesures ordinaires atteignent au plus **5 648,8 W**. Les trois relevés du pic sont tous à **6 599,5 W** ou plus. |
+| Silence | **20 minutes** sans relevé cohérent, selon l’horloge du rejeu. | Quatre pas de 5 minutes. Le trou observé entre deux relevés de `cpt-b2-01` est de **120 minutes**, soit 23 relevés manquants. |
+| Valeur impossible | Puissance **strictement négative** ou **strictement supérieure à 20 000 W**. Appliquer ce contrôle avant celui du pic. | Ce plafond conserve les pics attendus et écarte aussi le cas contrôlé de dépassement du plafond. Le jeu du trinôme contient une valeur de **99 999 W** sur `cpt-b1-01`. |
 
-Ces paramètres sont des valeurs de référence pour le rejeu de la graine 2867. Les scénarios unitaires peuvent charger un seuil de test différent s’il est indiqué dans leurs résultats. Le contrôle visuel d’un trou dans Grafana et l’ouverture d’un incident de silence sont deux vérifications distinctes.
+Ces paramètres sont des valeurs de référence pour le rejeu de la graine 1912061591. Les scénarios unitaires peuvent charger un seuil de test différent s’il est indiqué dans leurs résultats. Le contrôle visuel d’un trou dans Grafana et l’ouverture d’un incident de silence sont deux vérifications distinctes.
 
 Pour le silence, démarrer le suivi après le premier message cohérent de chaque compteur. Avancer sur le temps du CSV, après avoir pris en compte tous les messages d’un même horodatage. À chaque nouvelle reprise d’un compteur, clôturer l’incident ouvert avec son identifiant d’origine. Un arrêt complet fige l’horloge du rejeu. Le contrôle couvre donc le cas où les autres compteurs continuent d’émettre.
 
-Sur un premier rejeu complet de la graine 2867, avec un jeu ou une plage de vérification isolés, attendre **842 relevés transmis**, **841 points dans `mesures`**, **un événement `valeur_impossible`**, **une ouverture et une résolution de pic** et **une ouverture et une résolution de silence**. Ces derniers résultats seront vérifiés après implémentation. Le test automatisé actuel vérifie uniquement le premier instant du CSV.
+Sur un premier rejeu complet de la graine 1912061591, avec un jeu ou une plage de vérification isolés, attendre **841 relevés transmis**, **840 points dans `mesures`**, **un événement `valeur_impossible`**, **une ouverture et une résolution de pic** et **une ouverture et une résolution de silence**. Ces derniers résultats seront vérifiés après implémentation. Le test automatisé actuel vérifie uniquement le premier instant du CSV.
 
 ## 4. Ce que Grafana et la recette vérifient
 
@@ -93,7 +93,7 @@ Sur un premier rejeu complet de la graine 2867, avec un jeu ou une plage de vér
 |---|---|
 | Tableau des mesures | Courbe en watts par compteur, moyenne des mesures valides par bâtiment sur des fenêtres de 15 minutes, dernier relevé par compteur. Pour le jeu d’exemple, retrouver `800 W` à la date UTC indiquée. |
 | Tableau des incidents | Journal par date, compteur, bâtiment, type et statut. Pour le nombre d’incidents ouverts, prendre le dernier statut de chaque `incident_id`. L’exemple de silence passe d’un incident ouvert à zéro après la reprise. |
-| Jeu de tests | Préparer des relevés normaux et un cas contrôlé par anomalie dans `tests/fixtures/`. Comparer les résultats attendus aux points enregistrés et aux tableaux. Noter le commit, les horaires et les preuves dans la recette. |
+| Jeu de tests | Préparer dans `tests/fixtures/` des relevés normaux et des scénarios pour le pic, le silence et les valeurs impossibles. Tester séparément une puissance négative et une puissance supérieure au plafond de validité. Pour chaque valeur impossible, vérifier dans InfluxDB un événement `valeur_impossible` au statut `invalide` et l’absence de point dans `mesures` pour le même compteur au même horodatage UTC. Comparer les résultats attendus aux points enregistrés et aux tableaux. Noter le commit, les horaires et les preuves dans la recette. |
 | Option D | Vérifier sur la pile du groupe qu’une publication autorisée passe en TLS avec le bon certificat et qu’une publication sur le sujet d’un autre compteur est refusée. Vérifier aussi les refus de connexion anonyme et de connexion avec une autorité de test incorrecte. Contrôler l’isolation et les ports exposés. |
 | Reprise sur un environnement propre | Suivre le README pour recréer la configuration locale, lancer la pile et retrouver une mesure et les tableaux Grafana. Garder la preuve du résultat avec le commit testé. |
 
