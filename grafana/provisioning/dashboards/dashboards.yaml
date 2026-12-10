@@ -1,0 +1,16 @@
+# Chargement automatique des tableaux JSON versionnés dans grafana/dashboards/.
+# compose.yaml monte ce dossier sur /etc/grafana/provisioning/dashboards
+# et ./grafana/dashboards sur /var/lib/grafana/dashboards (lecture seule).
+# La source de données est provisionnée par infra/grafana/influxdb.yaml (UID influxdb-smart-campus).
+apiVersion: 1
+
+providers:
+  - name: smart-campus
+    orgId: 1
+    folder: Smart Campus            # dossier affiché dans Grafana
+    type: file
+    disableDeletion: true           # un tableau du dépôt ne peut pas être supprimé depuis l'interface
+    allowUiUpdates: false           # toute modification passe par le JSON du dépôt
+    updateIntervalSeconds: 30       # Grafana relit les fichiers toutes les 30 s
+    options:
+      path: /var/lib/grafana/dashboards

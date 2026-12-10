@@ -108,9 +108,9 @@ Les séries `mesures` et `incidents` utilisent les mêmes valeurs, pour que les 
 | Bucket | `smart_campus` | Compose, Node-RED, source Grafana |
 | URL vue depuis Grafana | `http://influxdb:8086` | Source Grafana |
 | Langage de requête | Flux | Source Grafana |
-| Variable du jeton de lecture | `INFLUXDB_READ_TOKEN` | Provisionnement Grafana |
+| Jeton de lecture | Fichier `/run/influx-read/token`, exposé à Grafana par la variable `INFLUXDB_READ_TOKEN` | `infra/influxdb/init-tokens.sh`, Compose, `infra/grafana/influxdb.yaml` |
 
-Au démarrage, Grafana lit le jeton depuis `/run/influx-read/token`, dans un volume Docker monté en lecture seule. La configuration Compose transmet sa valeur à Grafana via `INFLUXDB_READ_TOKEN`. Ce jeton donne uniquement accès en lecture au bucket `smart_campus`.
+Le jeton de Grafana donne uniquement la lecture du bucket `smart_campus`. InfluxDB le crée à sa première initialisation et l’écrit dans un volume partagé avec Grafana. Il n’apparaît ni dans le dépôt ni dans `.env`.
 
 ### Objets Grafana
 
