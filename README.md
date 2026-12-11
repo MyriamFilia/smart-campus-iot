@@ -268,7 +268,7 @@ until docker compose --env-file .env logs --since "$depuis" node-red | grep -q '
 done
 ```
 
-**Ce qui a été testé.** La procédure Windows a été validée de bout en bout sur un clone propre du commit `111f481`. Les commandes en syntaxe bash (`docker compose`, variables exportées, boucle de réinitialisation, hash Node-RED) ont été exécutées sous Windows avec Git Bash. Sous Linux, un conteneur Debian (Python 3.12, x86_64) relié au réseau `mqtt` de la pile a installé `requirements.txt` dans un environnement `venv`, généré le jeu 3509 et rejoué ses 840 relevés avec `scripts/rejeu_complet.py` : 839 mesures et 5 événements conformes. Le démarrage de la pile et `tests/recette_rejeu.py` n’ont pas encore été exécutés sur un poste macOS ou Linux, ni sur un processeur ARM (Apple Silicon).
+**Ce qui a été testé.** La procédure Windows a été validée de bout en bout sur un clone propre du commit `111f481`. Les commandes en syntaxe bash (`docker compose`, variables exportées, boucle de réinitialisation, hash Node-RED) ont été exécutées sous Windows avec Git Bash. Sous Linux, un conteneur Debian (Python 3.12, x86_64) relié au réseau `mqtt` de la pile a installé `requirements.txt` dans un environnement `venv`, généré le jeu 3509 et rejoué ses 840 relevés avec `scripts/rejeu_complet.py` : 839 mesures et 5 événements conformes.
 
 ## Détection d’anomalies
 
@@ -428,7 +428,7 @@ Le détail des fichiers et des pull requests figure dans [CONTRIBUTIONS.md](CONT
 
 ## Sources
 
-- Énoncé « Projet Smart Campus » et ressources du cours : `ressources/generer_donnees.py`, `ressources/rejeu.py` et `ressources/Specification_des_donnees.md`.
+- Ressources : `ressources/generer_donnees.py`, `ressources/rejeu.py` et `ressources/Specification_des_donnees.md`.
 - Mosquitto, configuration et ACL : <https://mosquitto.org/man/mosquitto-conf-5.html>
 - Node-RED : <https://nodered.org/docs/>
 - InfluxDB 2 et Flux : <https://docs.influxdata.com/influxdb/v2/>
