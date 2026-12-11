@@ -1,0 +1,280 @@
+{
+  "uid": "smart-campus-incidents",
+  "title": "Incidents",
+  "description": "Incidents des compteurs du campus. Dates en UTC.",
+  "tags": ["smart-campus", "energie"],
+  "timezone": "utc",
+  "editable": false,
+  "refresh": "1m",
+  "time": { "from": "now-2d", "to": "now" },
+  "schemaVersion": 41,
+  "version": 1,
+  "links": [
+    {
+      "type": "link",
+      "title": "Tous les incidents",
+      "tooltip": "Retirer le filtre Incident",
+      "icon": "dashboard",
+      "url": "/d/smart-campus-incidents/incidents?${batiment:queryparam}&${capteur:queryparam}&var-incident=",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false,
+      "asDropdown": false,
+      "tags": []
+    }
+  ],
+  "annotations": { "list": [] },
+  "templating": {
+    "list": [
+      {
+        "name": "batiment",
+        "label": "Bâtiment",
+        "type": "query",
+        "datasource": { "type": "influxdb", "uid": "influxdb-smart-campus" },
+        "query": "import \"influxdata/influxdb/schema\"\n\nschema.tagValues(\n  bucket: \"smart_campus\",\n  tag: \"batiment\",\n  predicate: (r) => r._measurement == \"mesures\" or r._measurement == \"incidents\",\n  start: -1y\n)",
+        "definition": "import \"influxdata/influxdb/schema\"\n\nschema.tagValues(\n  bucket: \"smart_campus\",\n  tag: \"batiment\",\n  predicate: (r) => r._measurement == \"mesures\" or r._measurement == \"incidents\",\n  start: -1y\n)",
+        "refresh": 1,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "current": { "text": ["All"], "value": ["$__all"] },
+        "options": [],
+        "hide": 0
+      },
+      {
+        "name": "capteur",
+        "label": "Compteur",
+        "type": "query",
+        "datasource": { "type": "influxdb", "uid": "influxdb-smart-campus" },
+        "query": "import \"influxdata/influxdb/schema\"\n\nschema.tagValues(\n  bucket: \"smart_campus\",\n  tag: \"capteur\",\n  predicate: (r) => (r._measurement == \"mesures\" or r._measurement == \"incidents\") and contains(value: r.batiment, set: ${batiment:json}),\n  start: -1y\n)",
+        "definition": "import \"influxdata/influxdb/schema\"\n\nschema.tagValues(\n  bucket: \"smart_campus\",\n  tag: \"capteur\",\n  predicate: (r) => (r._measurement == \"mesures\" or r._measurement == \"incidents\") and contains(value: r.batiment, set: ${batiment:json}),\n  start: -1y\n)",
+        "refresh": 1,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "current": { "text": ["All"], "value": ["$__all"] },
+        "options": [],
+        "hide": 0
+      },
+      {
+        "name": "incident",
+        "label": "Incident",
+        "description": "Vide : tous les incidents. Renseigné par un clic sur un identifiant d’incident.",
+        "type": "textbox",
+        "query": "",
+        "current": { "text": "", "value": "" },
+        "options": [],
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Incidents ouverts",
+      "description": "Nombre d’incidents encore ouverts à la fin de la plage UTC, y compris ceux ouverts avant son début.",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 0 },
+      "datasource": { "type": "influxdb", "uid": "influxdb-smart-campus" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "influxdb", "uid": "influxdb-smart-campus" },
+          "query": "import \"array\"\n\nouverts = from(bucket: \"smart_campus\")\n  |> range(start: 0, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"incidents\" and r._field == \"statut\")\n  |> filter(fn: (r) => contains(value: r.batiment, set: ${batiment:json}))\n  |> filter(fn: (r) => contains(value: r.capteur, set: ${capteur:json}))\n  |> group(columns: [\"incident_id\"])\n  |> sort(columns: [\"_time\"])\n  |> last()\n  |> filter(fn: (r) => r._value == \"ouvert\")\n  |> group()\n  |> count()\n\nunion(tables: [array.from(rows: [{_value: 0}]), ouverts])\n  |> group()\n  |> sum()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "decimals": 0, "min": 0, "color": { "mode": "fixed", "fixedColor": "text" } },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": { "values": false, "calcs": ["lastNotNull"], "fields": "" },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Incidents en cours",
+      "description": "Incidents dont le dernier statut est « ouvert » à la fin de la plage UTC, y compris ceux ouverts avant son début. Cliquer sur l’identifiant pour afficher ses événements.",
+      "gridPos": { "h": 6, "w": 16, "x": 8, "y": 0 },
+      "datasource": { "type": "influxdb", "uid": "influxdb-smart-campus" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "influxdb", "uid": "influxdb-smart-campus" },
+          "query": "from(bucket: \"smart_campus\")\n  |> range(start: 0, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"incidents\" and r._field == \"statut\")\n  |> filter(fn: (r) => contains(value: r.batiment, set: ${batiment:json}))\n  |> filter(fn: (r) => contains(value: r.capteur, set: ${capteur:json}))\n  |> group(columns: [\"incident_id\"])\n  |> sort(columns: [\"_time\"])\n  |> last()\n  |> filter(fn: (r) => r._value == \"ouvert\")\n  |> group()\n  |> keep(columns: [\"_time\", \"capteur\", \"batiment\", \"type\", \"incident_id\"])\n  |> sort(columns: [\"_time\"], desc: true)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": { "_time": 0, "capteur": 1, "batiment": 2, "type": 3, "incident_id": 4 },
+            "renameByName": { "_time": "Ouverture (UTC)", "capteur": "Compteur", "batiment": "Bâtiment", "type": "Type", "incident_id": "Incident" },
+            "excludeByName": {}
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "noValue": "Aucun incident en cours", "custom": { "align": "auto", "cellOptions": { "type": "auto" } } },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Ouverture (UTC)" },
+            "properties": [
+              { "id": "unit", "value": "time:YYYY-MM-DD HH:mm:ss" },
+              { "id": "custom.width", "value": 185 }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Compteur" },
+            "properties": [{ "id": "custom.width", "value": 105 }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Bâtiment" },
+            "properties": [{ "id": "custom.width", "value": 85 }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Type" },
+            "properties": [{ "id": "custom.width", "value": 140 }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Incident" },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Afficher les événements de cet incident",
+                    "url": "/d/smart-campus-incidents/incidents?${__url_time_range}&${batiment:queryparam}&${capteur:queryparam}&var-incident=${__value.raw}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": { "show": false }
+      }
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Journal des incidents",
+      "description": "Événements de la plage UTC. Quand un incident est choisi, ses événements depuis son ouverture, même antérieure à la plage, jusqu’à la fin de la plage.",
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 6 },
+      "datasource": { "type": "influxdb", "uid": "influxdb-smart-campus" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "influxdb", "uid": "influxdb-smart-campus" },
+          "query": "// percentencode : un guillemet, un antislash ou une accolade saisis dans le champ restent dans la chaîne Flux.\nincident = \"${incident:percentencode}\"\ntous = incident == \"\"\n// Un incident choisi peut avoir été ouvert avant la plage : on lit depuis l'origine, jusqu'à la fin de la plage.\ndebut = if tous then v.timeRangeStart else time(v: 0)\n\nfrom(bucket: \"smart_campus\")\n  |> range(start: debut, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"incidents\" and (r._field == \"statut\" or r._field == \"detail\"))\n  |> filter(fn: (r) => tous or r.incident_id == incident)\n  |> filter(fn: (r) => contains(value: r.batiment, set: ${batiment:json}))\n  |> filter(fn: (r) => contains(value: r.capteur, set: ${capteur:json}))\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> group()\n  |> keep(columns: [\"_time\", \"capteur\", \"batiment\", \"type\", \"incident_id\", \"statut\", \"detail\"])\n  // Bornes du lien vers Suivi énergétique : ±3 h autour de l'événement, en ms (Grafana ne calcule pas dans une URL).\n  |> map(fn: (r) => ({r with lien_debut: int(v: r._time) / 1000000 - 10800000, lien_fin: int(v: r._time) / 1000000 + 10800000}))\n  |> sort(columns: [\"_time\"], desc: true)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": { "_time": 0, "capteur": 1, "batiment": 2, "type": 3, "statut": 4, "incident_id": 5, "detail": 6, "lien_debut": 7, "lien_fin": 8 },
+            "renameByName": { "_time": "Horodatage (UTC)", "capteur": "Compteur", "batiment": "Bâtiment", "type": "Type", "statut": "Statut", "incident_id": "Incident", "detail": "Détail" },
+            "excludeByName": {}
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "noValue": "Aucun événement sur la plage", "custom": { "align": "auto", "cellOptions": { "type": "auto" } } },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Horodatage (UTC)" },
+            "properties": [
+              { "id": "unit", "value": "time:YYYY-MM-DD HH:mm:ss" },
+              { "id": "custom.width", "value": 185 }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Compteur" },
+            "properties": [
+              { "id": "custom.width", "value": 105 },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Voir la courbe de ce compteur dans Suivi énergétique",
+                    "url": "/d/smart-campus-mesures?orgId=1&from=${__data.fields.lien_debut}&to=${__data.fields.lien_fin}&timezone=utc&var-batiment=${__data.fields.batiment}&var-capteur=${__value.raw}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Bâtiment" },
+            "properties": [{ "id": "custom.width", "value": 85 }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Type" },
+            "properties": [{ "id": "custom.width", "value": 140 }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Statut" },
+            "properties": [
+              { "id": "custom.width", "value": 85 },
+              { "id": "custom.cellOptions", "value": { "type": "color-text" } },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "ouvert": { "text": "ouvert", "color": "red", "index": 0 },
+                      "resolu": { "text": "resolu", "color": "green", "index": 1 },
+                      "invalide": { "text": "invalide", "color": "orange", "index": 2 }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "lien_debut" },
+            "properties": [{ "id": "custom.hidden", "value": true }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "lien_fin" },
+            "properties": [{ "id": "custom.hidden", "value": true }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Incident" },
+            "properties": [
+              { "id": "custom.width", "value": 340 },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Afficher les événements de cet incident",
+                    "url": "/d/smart-campus-incidents/incidents?${__url_time_range}&${batiment:queryparam}&${capteur:queryparam}&var-incident=${__value.raw}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Détail" },
+            "properties": [{ "id": "custom.wrapText", "value": true }]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [{ "displayName": "Horodatage (UTC)", "desc": true }],
+        "footer": { "show": false }
+      }
+    }
+  ]
+}
