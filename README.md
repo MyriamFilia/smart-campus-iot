@@ -140,7 +140,9 @@ Le compte `node-red` lit les trois sujets. Si le diagnostic réussit et que la v
 
 ## Rejeu complet sur 24 h
 
-[`scripts/rejeu_complet.py`](scripts/rejeu_complet.py) ouvre trois connexions MQTT/TLS, chacune avec le compte du compteur et un identifiant client distinct. Une horloge commune cadence la publication dans l’ordre du CSV, y compris quand plusieurs relevés partagent le même horodatage. Le JSON conserve les horodatages UTC d’origine. Les règles de validation figurent dans le [contrat de données](docs/contrat-donnees.md).
+[`scripts/rejeu_complet.py`](scripts/rejeu_complet.py) ouvre trois connexions MQTT 5 sur TLS, chacune avec le compte du compteur et un identifiant client distinct. Une horloge commune cadence la publication dans l’ordre du CSV. Le JSON conserve l’horodatage UTC d’origine. Le dernier relevé de chaque instant porte la propriété MQTT `fin-instant=1`. Node-RED vérifie alors les absences de **20 minutes** après avoir traité tous les relevés de cet instant. Il ouvre un pic au-dessus de **6 000 W** sur une mesure valide et le résout au premier retour au seuil ou en dessous. Les règles figurent dans le [contrat de données](docs/contrat-donnees.md).
+
+L’évaluation du silence dépend de ce marqueur, une propriété utilisateur MQTT 5 : Node-RED s’abonne donc en MQTT 5. Le [test rapide](#test-rapide-33) et `ressources/rejeu.py` publient en MQTT 3.1.1, sans marqueur. Node-RED enregistre alors les mesures, les valeurs impossibles et les pics, mais n’ouvre aucun silence. Les trois compteurs publient sur des connexions distinctes. L’ordre d’un même instant repose donc sur deux points : le rejeu attend l’accusé de réception de chaque relevé avant le suivant, et Node-RED lit les trois sujets sur une seule connexion. Un relevé reçu après le marqueur de son horodatage est écrit dans `mesures`, mais n’est plus pris en compte pour les alertes. Le nœud « Valider la mesure » affiche alors le statut jaune « Horodatage déjà clôturé pour les alertes ».
 
 ### Isoler les données
 
@@ -165,7 +167,7 @@ Dans la même session PowerShell, réutiliser `$csv` du [jeu généré avec la g
 
 La recette récupère le certificat de l’autorité et les identifiants depuis Mosquitto, puis lance le rejeu à une vitesse de `6000`. Elle vérifie les **840 publications MQTT** et compare, dans l’ordre, les **840 messages reçus** avec les lignes du CSV. Dans InfluxDB, elle compare les **839 points de `mesures`** au CSV et vérifie que le relevé à **−500 W** produit un seul événement `valeur_impossible` au statut `invalide`, sans point dans `mesures` pour ce compteur à cet horodatage.
 
-**Les alertes de pic et de silence restent à implémenter et à valider.** La recette `--complet` vérifie les messages MQTT, les mesures stockées et l’événement `valeur_impossible`. Les critères d’ouverture et de résolution des alertes sont définis dans le [contrat de données](docs/contrat-donnees.md).
+La recette vérifie aussi le marqueur de fin de chaque horodatage et compare leur nombre à celui des horodatages distincts du CSV, puis la présence d’une ouverture et d’une résolution pour le pic et pour le silence. Elle affiche leur horodatage UTC et leur `incident_id`, commun aux deux événements de chaque incident.
 
 Pour publier directement, copier le certificat comme indiqué dans [Diagnostic MQTT](#diagnostic-mqtt) et définir les variables d’environnement `MQTT_CPT_B1_01_PASSWORD`, `MQTT_CPT_B1_02_PASSWORD` et `MQTT_CPT_B2_01_PASSWORD` avec les valeurs de la pile visée. Adapter `--port` au port TLS de cette pile. Le facteur `600` rejoue 10 minutes du CSV par seconde et `0` publie sans attente entre les relevés.
 
@@ -174,6 +176,24 @@ Pour publier directement, copier le certificat comme indiqué dans [Diagnostic M
 ```
 
 Conserver le CSV, sa plage UTC et la sortie de la recette avec le commit testé. Pour arrêter la pile de test en gardant ses volumes, exécuter `docker compose --env-file .env down`. Fermer la session PowerShell de recette pour retrouver les ports et le projet habituels.
+
+### Réinitialiser la détection avant une démo
+
+Arrêter le rejeu en cours et redémarrer Node-RED dans le projet Compose de la démo. Le redémarrage réinitialise l’état des alertes : le suivi en mémoire des compteurs, des pics, des silences et de l’horloge du CSV. Sans ce redémarrage, un nouveau rejeu d’une plage déjà jouée écrit les mesures, mais ne produit aucune alerte, et le nœud « Valider la mesure » passe au statut jaune.
+
+Le healthcheck de Node-RED ne teste que son interface HTTP. Les relevés publiés avant son abonnement MQTT sont perdus. Attendre donc la ligne `Connected to broker` dans ses journaux avant de lancer le rejeu :
+
+```powershell
+$depuis = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+docker compose --env-file .env restart node-red
+$limite = (Get-Date).AddSeconds(60)
+while (-not (docker compose --env-file .env logs --since $depuis node-red | Select-String -Quiet 'Connected to broker')) {
+    if ((Get-Date) -gt $limite) { throw "Node-RED n’est pas connecté à Mosquitto après 60 s." }
+    Start-Sleep -Seconds 1
+}
+```
+
+InfluxDB conserve les points et les événements déjà écrits. Rejouer le même CSV réécrit les mêmes points et événements aux mêmes dates, sans doublon. La recette `--complet` exige en revanche toujours une plage UTC vide dans InfluxDB : pour la relancer, démarrer une [pile de test](#isoler-les-données) avec des volumes vierges.
 
 ## Dépannage
 

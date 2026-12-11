@@ -13,6 +13,8 @@ from pathlib import Path
 from queue import Empty, Queue
 
 import paho.mqtt.client as mqtt
+from paho.mqtt.packettypes import PacketTypes
+from paho.mqtt.properties import Properties
 
 
 COMPTEURS = {
@@ -58,7 +60,7 @@ def lire_messages(chemin):
 
 @contextmanager
 def connecter(capteur, mot_de_passe, hote, port, cafile):
-    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"rejeu-{capteur}")
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"rejeu-{capteur}", protocol=mqtt.MQTTv5)
     client.username_pw_set(capteur, mot_de_passe)
     client.tls_set(ca_certs=str(cafile))
     reponse = Queue()
@@ -84,15 +86,19 @@ def connecter(capteur, mot_de_passe, hote, port, cafile):
 
 def publier(messages, clients, vitesse):
     premier_instant = messages[0][0]
+    fin_instant = Properties(PacketTypes.PUBLISH)
+    fin_instant.UserProperty = ("fin-instant", "1")
     depart = time.monotonic()
-    for instant, capteur, sujet, corps in messages:
+    for suivant, (instant, capteur, sujet, corps) in enumerate(messages, start=1):
         if vitesse > 0:
             echeance = depart + (instant - premier_instant).total_seconds() / vitesse
             attente = echeance - time.monotonic()
             if attente > 0:
                 time.sleep(attente)
         # Attendre le PUBACK avant de passer au relevé suivant, même si le client change.
-        publication = clients[capteur].publish(sujet, corps, qos=1)
+        dernier_du_groupe = suivant == len(messages) or messages[suivant][0] != instant
+        proprietes = fin_instant if dernier_du_groupe else None
+        publication = clients[capteur].publish(sujet, corps, qos=1, properties=proprietes)
         publication.wait_for_publish(timeout=DELAI_MQTT)
         if not publication.is_published():
             raise RuntimeError(f"Publication MQTT non confirmée pour {sujet} à {instant:%Y-%m-%dT%H:%M:%SZ}.")
