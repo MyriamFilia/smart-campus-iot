@@ -11,3 +11,6 @@ venv/
 secrets/
 *.key
 *.p12
+
+# CSV générés par le simulateur ; les jeux de tests/fixtures/ restent versionnés
+ressources/donnees-*.csv
