@@ -191,6 +191,14 @@ La recette récupère le certificat de l’autorité et les identifiants depuis 
 
 La recette vérifie aussi le marqueur de fin de chaque horodatage et compare leur nombre à celui des horodatages distincts du CSV, puis la présence d’une ouverture et d’une résolution pour le pic et pour le silence. Elle affiche leur horodatage UTC et leur `incident_id`, commun aux deux événements de chaque incident.
 
+Vérifier ensuite les deux tableaux Grafana sur la même pile et avec le même CSV :
+
+```powershell
+.\.venv\Scripts\python.exe tests\verifier_grafana.py --env-file .env --csv $csv
+```
+
+Le [script](tests/verifier_grafana.py) lit les requêtes des panneaux provisionnés et les exécute par l’API Grafana, avec le compte administrateur de la pile. Il vérifie la source InfluxDB, les 839 points du panneau 01, chaque moyenne de 15 minutes du panneau 02 recalculée depuis le CSV, le dernier relevé du panneau 03, le passage du compteur d’incidents ouverts de 0 à 1 puis à 0 aux heures attendues (ouverture antérieure à la plage comprise), le journal, le filtre par incident limité à la fin de la plage, une saisie piégée et le filtre Bâtiment. Chaque contrôle réussi affiche une ligne `Grafana OK`.
+
 Pour publier directement, copier le certificat comme indiqué dans [Diagnostic MQTT](#diagnostic-mqtt) et définir les variables d’environnement `MQTT_CPT_B1_01_PASSWORD`, `MQTT_CPT_B1_02_PASSWORD` et `MQTT_CPT_B2_01_PASSWORD` avec les valeurs de la pile visée. Adapter `--port` au port TLS de cette pile. Le facteur `600` rejoue 10 minutes du CSV par seconde et `0` publie sans attente entre les relevés.
 
 ```powershell
@@ -254,6 +262,7 @@ Recette complète sur une pile isolée, dans le même terminal :
 export COMPOSE_PROJECT_NAME="smart-campus-recette-$(date +%Y%m%d%H%M%S)" MQTT_TLS_PORT=28883 NODE_RED_PORT=21880 GRAFANA_PORT=23000
 docker compose --env-file .env up -d --build --wait --wait-timeout 180
 .venv/bin/python tests/recette_rejeu.py --complet --env-file .env --csv "$csv"
+.venv/bin/python tests/verifier_grafana.py --env-file .env --csv "$csv"
 ```
 
 Réinitialiser la détection avant une démo :
@@ -386,6 +395,7 @@ Résultats sur `main` au commit `111f481` ([rapport](docs/preuves/option-d-main-
 | Test rapide 3/3 | [Test rapide 3/3](#test-rapide-33) | Transport MQTT/TLS et écriture dans InfluxDB avec l’horodatage d’origine |
 | Recette complète 3509 | [Lancer la recette complète](#lancer-la-recette-complète) ; [sortie sur un clone propre de `111f481`](docs/preuves/recette-complet-3509-main-111f481.log) | 840 relevés dans l’ordre, 288 marqueurs, 839 mesures, 5 événements |
 | Option D | [Rapport](docs/preuves/option-d-main-111f481.md) | Les quatre essais et les ports publiés |
+| Tableaux Grafana | [`tests/verifier_grafana.py`](tests/verifier_grafana.py), après la recette complète | Requêtes des panneaux provisionnés comparées au CSV et aux incidents attendus |
 | Tableau « Suivi énergétique » | [Validation](docs/validation-suivi-energetique.md) | Courbes, moyennes par bâtiment, dernier relevé, pic et silence |
 | Tableau « Incidents » | Captures ci-dessous | Silence ouvert puis résolu, courbe ouverte depuis le journal |
 
