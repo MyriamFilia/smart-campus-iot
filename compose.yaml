@@ -119,6 +119,9 @@ services:
       interval: 10s
       timeout: 4s
       retries: 5
+      # Sur des volumes neufs, Grafana a déjà mis plus de 60 s à répondre sur une machine chargée.
+      start_period: 120s
+      start_interval: 5s
 
 networks:
   mqtt:
