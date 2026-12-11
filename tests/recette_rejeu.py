@@ -26,6 +26,7 @@ COMPTEURS = {
     "cpt-b2-01": ("B2", "MQTT_CPT_B2_01_PASSWORD"),
 }
 COLONNES = ("horodatage", "capteur", "batiment", "puissance_w")
+FORMAT_UTC = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def executer(commande, entree=None, *, environnement=None, delai=30):
@@ -98,7 +99,7 @@ def verifier_mqtt(compose, rejeu, dossier, lignes, *, csv_complet=None):
     sujets = dict.fromkeys(sujet for sujet, _ in attendus)
     abonnement = Queue()
     messages = Queue()
-    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, protocol=mqtt.MQTTv5)
 
     def connexion(client, userdata, flags, raison, proprietes):
         if raison.is_failure:
@@ -111,7 +112,8 @@ def verifier_mqtt(compose, rejeu, dossier, lignes, *, csv_complet=None):
 
     def reception(client, userdata, message):
         if not message.retain:
-            messages.put((message.topic, message.payload))
+            proprietes = getattr(message.properties, "UserProperty", [])
+            messages.put((message.topic, message.payload, proprietes))
 
     client.username_pw_set("node-red", mot_de_passe("MQTT_NODE_RED_PASSWORD"))
     client.tls_set(ca_certs=str(ca))
@@ -158,21 +160,31 @@ def verifier_mqtt(compose, rejeu, dossier, lignes, *, csv_complet=None):
             recus = set()
             limite = time.monotonic() + 8
             while recus != sujets.keys():
-                sujet, corps = messages.get(timeout=max(0, limite - time.monotonic()))
+                sujet, corps, _ = messages.get(timeout=max(0, limite - time.monotonic()))
                 if json.loads(corps) == attendus_par_sujet[sujet]:
                     recus.add(sujet)
                     print(f"MQTT/TLS OK  {sujet}  {attendus_par_sujet[sujet]['horodatage']}", flush=True)
             return
 
         limite = time.monotonic() + 8
+        marqueurs_recus = 0
         for numero, (sujet_attendu, corps_attendu) in enumerate(attendus, start=1):
-            sujet, corps = messages.get(timeout=max(0, limite - time.monotonic()))
+            sujet, corps, proprietes = messages.get(timeout=max(0, limite - time.monotonic()))
             if (sujet, json.loads(corps)) != (sujet_attendu, corps_attendu):
                 raise RuntimeError(f"Message MQTT {numero} différent du CSV : {sujet} {corps!r}")
+            fin_instant = numero == len(lignes) or lignes[numero]["horodatage"] != corps_attendu["horodatage"]
+            marqueurs = [valeur for cle, valeur in proprietes if cle == "fin-instant"]
+            if marqueurs != (["1"] if fin_instant else []):
+                raise RuntimeError(f"Marqueur MQTT de fin d’horodatage inattendu au relevé {numero} : {marqueurs}")
+            marqueurs_recus += len(marqueurs)
+        horodatages = len({ligne["horodatage"] for ligne in lignes})
+        if marqueurs_recus != horodatages:
+            raise RuntimeError(f"{marqueurs_recus} marqueurs fin-instant reçus pour {horodatages} horodatages distincts.")
         try:
             messages.get(timeout=0.5)
         except Empty:
             print(f"MQTT/TLS OK  {len(attendus)} relevés reçus dans l’ordre du CSV.", flush=True)
+            print(f"MQTT/TLS OK  {marqueurs_recus} marqueurs fin-instant pour {horodatages} horodatages distincts.", flush=True)
         else:
             raise RuntimeError("Réception MQTT d’un relevé supplémentaire.")
     except Empty as erreur:
@@ -211,10 +223,10 @@ def lire_influx(compose, instant, fin=None):
 def lire_incidents(compose, debut, fin):
     requete = (
         f'from(bucket: "smart_campus") |> range(start: {debut:%Y-%m-%dT%H:%M:%SZ}, stop: {fin:%Y-%m-%dT%H:%M:%SZ})'
-        ' |> filter(fn: (r) => r._measurement == "incidents" and r.type == "valeur_impossible"'
+        ' |> filter(fn: (r) => r._measurement == "incidents"'
         ' and (r._field == "statut" or r._field == "detail"))'
         ' |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")'
-        ' |> keep(columns: ["_time", "capteur", "batiment", "incident_id", "statut", "detail"]) |> group()'
+        ' |> keep(columns: ["_time", "capteur", "batiment", "type", "incident_id", "statut", "detail"]) |> group()'
     )
     return interroger_influx(compose, requete)
 
@@ -234,7 +246,48 @@ def verifier_influx(compose, instant, lignes):
         time.sleep(1)
 
 
-def verifier_influx_complet(compose, debut, fin, lignes, aberrant):
+def incidents_attendus_3509(lignes, aberrant):
+    pics = [(ligne["horodatage"], float(ligne["puissance_w"])) for ligne in lignes if ligne["capteur"] == "cpt-b1-02"]
+    depassements = [instant for instant, puissance in pics if 6000 < puissance <= 20000]
+    if len(depassements) != 3:
+        raise ValueError("Le jeu 3509 doit contenir trois mesures valides au-dessus de 6000 W sur cpt-b1-02.")
+    retour_pic = next((instant for instant, puissance in pics if instant > depassements[-1] and 0 <= puissance <= 6000), None)
+    if retour_pic is None:
+        raise ValueError("Le jeu 3509 doit contenir un retour de cpt-b1-02 au seuil du pic.")
+
+    instants = [
+        datetime.strptime(ligne["horodatage"], FORMAT_UTC)
+        for ligne in lignes if ligne["capteur"] == "cpt-b2-01"
+    ]
+    avant, reprise = max(zip(instants, instants[1:]), key=lambda paire: paire[1] - paire[0])
+    if reprise - avant != timedelta(minutes=125):
+        raise ValueError("Le jeu 3509 doit contenir un intervalle de 125 min sans relevé de cpt-b2-01.")
+    ouverture_silence = (avant + timedelta(minutes=20)).strftime(FORMAT_UTC)
+    return {
+        ("pic", "cpt-b1-02", "B1", "ouvert", depassements[0]),
+        ("pic", "cpt-b1-02", "B1", "resolu", retour_pic),
+        ("silence", "cpt-b2-01", "B2", "ouvert", ouverture_silence),
+        ("silence", "cpt-b2-01", "B2", "resolu", reprise.strftime(FORMAT_UTC)),
+        ("valeur_impossible", aberrant["capteur"], aberrant["batiment"], "invalide", aberrant["horodatage"]),
+    }
+
+
+def incidents_conformes(incidents, attendus):
+    colonnes = ("type", "capteur", "batiment", "statut", "_time")
+    if len(incidents) != len(attendus) or {tuple(e.get(c) for c in colonnes) for e in incidents} != attendus:
+        return False
+    identifiants = {}
+    for evenement in incidents:
+        type_incident = evenement["type"]
+        identifiant = evenement.get("incident_id")
+        if not identifiant or identifiant != identifiants.setdefault(type_incident, identifiant):
+            return False
+        if type_incident == "valeur_impossible" and "-500 W" not in (evenement.get("detail") or ""):
+            return False
+    return len(set(identifiants.values())) == len(identifiants)
+
+
+def verifier_influx_complet(compose, debut, fin, lignes, aberrant, attendus_incidents):
     attendus = {
         (ligne["horodatage"], ligne["capteur"], ligne["batiment"], float(ligne["puissance_w"]))
         for ligne in lignes if ligne is not aberrant
@@ -247,23 +300,18 @@ def verifier_influx_complet(compose, debut, fin, lignes, aberrant):
         recus = {(p["_time"], p["capteur"], p["batiment"], float(p["_value"])) for p in points}
         if any(point[:2] == identite for point in recus):
             raise RuntimeError(f"Le relevé à -500 W figure dans mesures pour {identite[1]} à {identite[0]}.")
-        if len(incidents) == 1:
-            evenement = incidents[0]
-            if (
-                len(points) == 839 and recus == attendus
-                and (evenement["_time"], evenement["capteur"]) == identite
-                and evenement["batiment"] == aberrant["batiment"]
-                and evenement.get("statut") == "invalide"
-                and "-500 W" in (evenement.get("detail") or "")
-            ):
-                print("InfluxDB OK  839 points dans mesures, identiques au CSV.")
-                print(f"InfluxDB OK  1 événement valeur_impossible / invalide  {identite[1]}  {identite[0]}")
-                print(f"InfluxDB OK  {evenement['detail']}, relevé absent de mesures.")
-                return
+        if len(points) == 839 and recus == attendus and incidents_conformes(incidents, attendus_incidents):
+            print("InfluxDB OK  839 points dans mesures, identiques au CSV.")
+            for evenement in sorted(incidents, key=lambda e: e["_time"]):
+                print(f"InfluxDB OK  {evenement['_time']}  {evenement['type']} / {evenement['statut']}"
+                      f"  {evenement['incident_id']}")
+                if evenement["type"] == "valeur_impossible":
+                    print(f"InfluxDB OK  {evenement['detail']}, relevé absent de mesures.")
+            return
         if time.monotonic() >= limite:
             raise RuntimeError(
                 f"InfluxDB : {len(points)}/839 points, {len(attendus - recus)} attendus manquants, "
-                f"{len(recus - attendus)} inattendus, événements valeur_impossible : {incidents!r}."
+                f"{len(recus - attendus)} inattendus, événements lus : {incidents!r}."
             )
         time.sleep(1)
 
@@ -284,14 +332,15 @@ def main():
         with tempfile.TemporaryDirectory(prefix="smart-campus-rejeu-") as temporaire:
             if args.complet:
                 lignes, aberrant = lire_jeu_complet(args.csv)
-                debut = datetime.strptime(lignes[0]["horodatage"], "%Y-%m-%dT%H:%M:%SZ")
-                fin = datetime.strptime(lignes[-1]["horodatage"], "%Y-%m-%dT%H:%M:%SZ") + timedelta(seconds=1)
+                debut = datetime.strptime(lignes[0]["horodatage"], FORMAT_UTC)
+                fin = datetime.strptime(lignes[-1]["horodatage"], FORMAT_UTC) + timedelta(seconds=1)
                 if not args.mqtt_seulement and (lire_influx(compose, debut, fin) or lire_incidents(compose, debut, fin)):
                     raise RuntimeError("Des données existent déjà sur la plage du CSV. Utiliser une pile de test vierge.")
                 rejeu = args.rejeu or REJEU_COMPLET
+                attendus_incidents = incidents_attendus_3509(lignes, aberrant) if not args.mqtt_seulement else None
                 verifier_mqtt(compose, rejeu.resolve(), Path(temporaire), lignes, csv_complet=args.csv)
-                if not args.mqtt_seulement:
-                    verifier_influx_complet(compose, debut, fin, lignes, aberrant)
+                if attendus_incidents is not None:
+                    verifier_influx_complet(compose, debut, fin, lignes, aberrant, attendus_incidents)
             else:
                 instant, lignes = lire_echantillon(args.csv)
                 if not args.mqtt_seulement and lire_influx(compose, instant):

@@ -14,6 +14,8 @@ Constats sur le jeu produit par `ressources/generer_donnees.py --cas energie` :
 - **Dates non arrondies.** Les relevés sont espacés de 5 minutes à partir de la minute de génération, par exemple `22:12:00Z` puis `22:17:00Z`. Ils ne tombent pas forcément sur `:00`, `:05` ou `:15`. Les fenêtres de 15 minutes de la moyenne regroupent donc les relevés compris dans chaque fenêtre, sans supposer d’alignement.
 - **Plusieurs messages au même instant.** Les trois compteurs partagent le même horodatage à chaque pas et sont rejoués à la suite.
 
+Le rejeu complet ajoute la propriété utilisateur MQTT 5 `fin-instant=1` au dernier relevé de chaque horodatage. Node-RED prend ce marqueur comme fin du groupe pour évaluer le silence. Le sujet et les quatre clés du JSON restent ceux du relevé.
+
 ## 2. Mesure reçue via MQTT
 
 | Compteur | Bâtiment dans le JSON | Sujet MQTT autorisé |
@@ -83,9 +85,9 @@ Exemples pour un silence ouvert puis résolu sur le même compteur :
 
 Ces paramètres sont des valeurs de référence pour le rejeu de la graine 3509. Les scénarios unitaires peuvent charger un seuil de test différent s’il est indiqué dans leurs résultats. Le contrôle visuel d’un trou dans Grafana et l’ouverture d’un incident de silence sont deux vérifications distinctes.
 
-Pour le silence, démarrer le suivi après le premier message cohérent de chaque compteur. Avancer sur le temps du CSV, après avoir pris en compte tous les messages d’un même horodatage. À chaque nouvelle reprise d’un compteur, clôturer l’incident ouvert avec son identifiant d’origine. Un arrêt complet fige l’horloge du rejeu. Le contrôle couvre donc le cas où les autres compteurs continuent d’émettre.
+Pour le silence, démarrer le suivi après le premier message cohérent de chaque compteur. Un relevé dont le sujet, l’identité et l’horodatage sont cohérents et dont la puissance est un nombre fini atteste de la présence du compteur, même si sa puissance est physiquement impossible. À la fin de chaque groupe d’horodatage, le flux ouvre un incident pour tout compteur suivi dont le dernier relevé remonte à au moins 20 minutes du CSV. À la reprise, il clôture l’incident avec son identifiant d’origine. Un arrêt complet fige l’horloge du rejeu.
 
-Sur un premier rejeu complet de la graine 3509, avec un jeu ou une plage de vérification isolés, attendre **840 relevés transmis**, **839 points dans `mesures`**, **un événement `valeur_impossible`**, **une ouverture et une résolution de pic** et **une ouverture et une résolution de silence**. Ces derniers résultats seront vérifiés après implémentation. Le test automatisé actuel vérifie uniquement le premier instant du CSV.
+Sur un premier rejeu complet de la graine 3509, avec un jeu ou une plage de vérification isolés, attendre **840 relevés transmis**, **839 points dans `mesures`**, **un événement `valeur_impossible`**, **une ouverture et une résolution de pic** et **une ouverture et une résolution de silence**. La [recette complète](../README.md#lancer-la-recette-complète) vérifie ces résultats.
 
 ## 4. Ce que Grafana et la recette vérifient
 
