@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rejoue trois lignes du CSV officiel et vérifie leur arrivée dans InfluxDB."""
+"""Rejoue les trois premiers relevés d’un CSV et vérifie leur arrivée dans InfluxDB."""
 
 import argparse
 import csv
@@ -17,7 +17,7 @@ import paho.mqtt.client as mqtt
 
 
 RACINE = Path(__file__).resolve().parents[1]
-RESSOURCES = RACINE.parent / "smart-campus-ressources-prof"
+RESSOURCES = RACINE / "ressources"
 COMPTEURS = {
     "cpt-b1-01": ("B1", "MQTT_CPT_B1_01_PASSWORD"),
     "cpt-b1-02": ("B1", "MQTT_CPT_B1_02_PASSWORD"),
@@ -152,7 +152,8 @@ def lire_influx(compose, instant):
     sortie = executer(
         [*compose, "exec", "-T", "influxdb", "sh", "-ec",
          'influx query --host http://127.0.0.1:8086 --org "$DOCKER_INFLUXDB_INIT_ORG" '
-         '--token "$(cat /run/influx-read/token)" --raw "$(cat)"'],
+         # --token= : un jeton commençant par « - » ferait écrire un avertissement dans la sortie CSV.
+         '--token="$(cat /run/influx-read/token)" --raw "$(cat)"'],
         requete,
     )
     return list(csv.DictReader(ligne for ligne in sortie.splitlines() if ligne and not ligne.startswith("#")))
