@@ -76,6 +76,18 @@ Au premier démarrage, InfluxDB crée l’organisation et le bucket `smart_campu
 
 Le plafond de validité est fixé par `PLAFOND_W=20000`, en watts, dans `.env`. Cette valeur convient au jeu de données de référence.
 
+### Tableau des incidents
+
+Grafana charge le tableau **Incidents** dans le dossier « Smart Campus », depuis [`grafana/dashboards/incidents.json`](grafana/dashboards/incidents.json). Les dates sont en UTC. Les filtres Bâtiment et Compteur proposent les valeurs présentes dans les mesures ou dans les incidents.
+
+- **Incidents ouverts** compte les incidents dont le dernier statut est `ouvert` à la **fin** de la plage sélectionnée, y compris ceux ouverts avant son début. Une `valeur_impossible`, au statut `invalide`, n’est jamais comptée.
+- **Incidents en cours** liste ces mêmes incidents avec leur date d’ouverture. Un silence ouvert avant la plage y apparaît, même si le journal est vide.
+- **Journal des incidents** affiche les événements de la plage : pics et silences ouverts puis résolus, et valeurs impossibles. Le statut est coloré : rouge pour `ouvert`, vert pour `resolu`, orange pour `invalide`.
+
+Un clic sur la colonne **Compteur** du journal ouvre **Suivi énergétique** sur ce compteur, de 3 h avant à 3 h après l’événement. On y voit le pic ou la coupure du silence.
+
+Un clic sur un identifiant de la colonne **Incident** renseigne le champ Incident et affiche les événements de cet incident jusqu’à la fin de la plage, y compris une ouverture antérieure à son début. Sa résolution n’apparaît qu’une fois la fin de la plage avancée au-delà de son heure. Le bouton **Tous les incidents** vide ce champ en gardant la plage et les filtres. Un champ vide affiche tous les événements de la plage. Un texte qui ne correspond à aucun identifiant n’affiche aucun événement.
+
 ## Générer les données
 
 Le dossier `ressources` contient le simulateur de compteurs. `generer_donnees.py` produit un CSV de relevés, `rejeu.py` les publie en MQTT et `Specification_des_donnees.md` décrit le format. Le jeu de référence utilise la graine `3509`.
