@@ -1,0 +1,10 @@
+840 messages publiés
+MQTT/TLS OK  840 relevés reçus dans l’ordre du CSV.
+MQTT/TLS OK  288 marqueurs fin-instant pour 288 horodatages distincts.
+InfluxDB OK  839 points dans mesures, identiques au CSV.
+InfluxDB OK  2026-12-11T02:27:00Z  pic / ouvert  pic-cpt-b1-02-20261211T0227Z
+InfluxDB OK  2026-12-11T02:42:00Z  pic / resolu  pic-cpt-b1-02-20261211T0227Z
+InfluxDB OK  2026-12-11T02:57:00Z  valeur_impossible / invalide  valeur_impossible-cpt-b1-01-20261211T0257Z
+InfluxDB OK  Puissance négative : -500 W, relevé absent de mesures.
+InfluxDB OK  2026-12-11T05:37:00Z  silence / ouvert  silence-cpt-b2-01-20261211T0537Z
+InfluxDB OK  2026-12-11T07:22:00Z  silence / resolu  silence-cpt-b2-01-20261211T0537Z
