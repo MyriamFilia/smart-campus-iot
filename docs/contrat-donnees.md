@@ -89,7 +89,7 @@ Sur un premier rejeu complet de la graine 3509, avec un jeu ou une plage de vér
 
 ## 4. Ce que Grafana et la recette vérifient
 
-| Livrable | Contrôle d’équipe |
+| Livrable | Contrôle |
 |---|---|
 | Tableau des mesures | Courbe en watts par compteur, moyenne des mesures valides par bâtiment sur des fenêtres de 15 minutes, dernier relevé par compteur. Pour le jeu d’exemple, retrouver `800 W` à la date UTC indiquée. |
 | Tableau des incidents | Journal par date, compteur, bâtiment, type et statut. Pour le nombre d’incidents ouverts, prendre le dernier statut de chaque `incident_id`. L’exemple de silence passe d’un incident ouvert à zéro après la reprise. |
