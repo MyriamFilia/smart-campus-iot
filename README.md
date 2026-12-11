@@ -16,6 +16,7 @@ Node-RED valide les messages et écrit les mesures ou les incidents dans le buck
 | `infra/` | Images et configuration de Mosquitto, InfluxDB, Node-RED et Grafana |
 | `grafana/` | Provisionnement des tableaux de bord |
 | `ressources/` | Simulateur de compteurs : génération du CSV et rejeu MQTT |
+| `scripts/` | Rejeu complet du CSV énergie |
 | `tests/` | Test de bout en bout du rejeu |
 | `docs/` | Contrat de données et schéma d’architecture |
 
@@ -139,45 +140,40 @@ Le compte `node-red` lit les trois sujets. Si le diagnostic réussit et que la v
 
 ## Rejeu complet sur 24 h
 
-**Le rejeu complet reste à automatiser et à tester.** Le test rapide ne vérifie que le premier horodatage du CSV. Aucun script du dépôt ne rejoue encore les 24 heures, et les résultats ci-dessous n’ont pas encore été observés. Les règles et seuils figurent dans le [contrat de données](docs/contrat-donnees.md).
-
-Le CSV couvre les 24 heures précédant sa génération, avec un relevé attendu toutes les 5 minutes par compteur. Le rejeu devra le parcourir dans l’ordre avec un client MQTT par compteur, des identifiants distincts et une horloge commune. Node-RED devra aussi détecter le pic et le silence, et Grafana afficher les tableaux des mesures et des incidents.
+[`scripts/rejeu_complet.py`](scripts/rejeu_complet.py) ouvre trois connexions MQTT/TLS, chacune avec le compte du compteur et un identifiant client distinct. Une horloge commune cadence la publication dans l’ordre du CSV, y compris quand plusieurs relevés partagent le même horodatage. Le JSON conserve les horodatages UTC d’origine. Les règles de validation figurent dans le [contrat de données](docs/contrat-donnees.md).
 
 ### Isoler les données
 
-Les totaux ne valent que si la base ne contient aucun autre point sur la plage UTC du CSV. Or deux CSV générés à quelques heures d’intervalle se recouvrent, et le test rapide écrit déjà trois points au premier horodatage. Utiliser de préférence une pile de test vierge, avec ses propres volumes.
+La recette complète exige une plage UTC vierge dans InfluxDB. Le test rapide écrit déjà trois points au premier horodatage du CSV. Utiliser un projet Compose dédié avec des volumes vierges et des ports libres.
 
 ```powershell
-# Arrêter la pile principale en conservant ses volumes (elle occupe les mêmes ports)
-docker compose down
-# Donner un autre nom de projet à Compose pour cette session : nouveaux volumes, donc base vide
-$env:COMPOSE_PROJECT_NAME = 'smart-campus-recette'
-# Démarrer la pile de test
-docker compose up -d --build --wait --wait-timeout 180
+# Créer des volumes dédiés et laisser les ports par défaut à la pile principale
+$env:COMPOSE_PROJECT_NAME = "smart-campus-recette-$(Get-Date -Format yyyyMMddHHmmss)"
+$env:MQTT_TLS_PORT = '28883'
+$env:NODE_RED_PORT = '21880'
+$env:GRAFANA_PORT = '23000'
+docker compose --env-file .env up -d --build --wait --wait-timeout 180
 ```
 
-Tant que la variable est définie, les commandes `docker compose` et `tests\recette_rejeu.py` lancées dans cette session visent la pile de test. Pour revenir à la pile principale, exécuter `docker compose down`, puis `Remove-Item Env:COMPOSE_PROJECT_NAME`.
+### Lancer la recette complète
 
-À défaut, utiliser une plage isolée : avant le rejeu, la requête de comptage ci-dessous ne doit renvoyer aucun point sur la plage UTC du CSV.
+Dans la même session PowerShell, réutiliser `$csv` du [jeu généré avec la graine 3509](#générer-les-données).
 
-### Compter les deux totaux
-
-- **840 relevés transmis.** Le CSV de référence contient 840 lignes de données, ce que donne `(Import-Csv -LiteralPath $csv).Count`. Le rejeu complet devra compter les messages publiés, et un abonné de contrôle, comme celui du test rapide, les messages reçus sur les trois sujets. Les trois nombres doivent valoir 840.
-- **839 mesures valides.** Le relevé à −500 W ne doit pas entrer dans `mesures`. Compter les points de `mesures` sur la plage UTC du CSV, du premier horodatage, inclus, jusqu’à une minute après le dernier, exclu. Dans Grafana, ouvrir **Explore** avec la source `influxdb-smart-campus`, remplacer les deux dates par celles du CSV et attendre `839`.
-
-```flux
-from(bucket: "smart_campus")
-  |> range(start: 2026-12-10T01:06:00Z, stop: 2026-12-11T01:02:00Z)
-  |> filter(fn: (r) => r._measurement == "mesures" and r._field == "puissance_w")
-  |> group()
-  |> count()
+```powershell
+.\.venv\Scripts\python.exe tests\recette_rejeu.py --complet --env-file .env --csv $csv
 ```
 
-### Autres vérifications
+La recette récupère le certificat de l’autorité et les identifiants depuis Mosquitto, puis lance le rejeu à une vitesse de `6000`. Elle vérifie les **840 publications MQTT** et compare, dans l’ordre, les **840 messages reçus** avec les lignes du CSV. Dans InfluxDB, elle compare les **839 points de `mesures`** au CSV et vérifie que le relevé à **−500 W** produit un seul événement `valeur_impossible` au statut `invalide`, sans point dans `mesures` pour ce compteur à cet horodatage.
 
-- Un événement `valeur_impossible` au statut `invalide` pour le relevé à **−500 W**, et aucun point dans `mesures` pour ce compteur à cet horodatage.
-- Une ouverture et une résolution pour le pic et pour le silence. Les deux événements de chaque incident partagent le même `incident_id`. Contrôler les tableaux Grafana sur la plage UTC du CSV.
-- Consigner la commande de rejeu complet et les résultats observés. Conserver le CSV utilisé, le commit testé, la plage UTC et les captures InfluxDB et Grafana.
+**Les alertes de pic et de silence restent à implémenter et à valider.** La recette `--complet` vérifie les messages MQTT, les mesures stockées et l’événement `valeur_impossible`. Les critères d’ouverture et de résolution des alertes sont définis dans le [contrat de données](docs/contrat-donnees.md).
+
+Pour publier directement, copier le certificat comme indiqué dans [Diagnostic MQTT](#diagnostic-mqtt) et définir les variables d’environnement `MQTT_CPT_B1_01_PASSWORD`, `MQTT_CPT_B1_02_PASSWORD` et `MQTT_CPT_B2_01_PASSWORD` avec les valeurs de la pile visée. Adapter `--port` au port TLS de cette pile. Le facteur `600` rejoue 10 minutes du CSV par seconde et `0` publie sans attente entre les relevés.
+
+```powershell
+.\.venv\Scripts\python.exe scripts\rejeu_complet.py --fichier $csv --hote localhost --port 28883 --cafile "$env:TEMP\smart-campus-mqtt-ca.crt" --vitesse 600
+```
+
+Conserver le CSV, sa plage UTC et la sortie de la recette avec le commit testé. Pour arrêter la pile de test en gardant ses volumes, exécuter `docker compose --env-file .env down`. Fermer la session PowerShell de recette pour retrouver les ports et le projet habituels.
 
 ## Dépannage
 
