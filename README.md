@@ -20,12 +20,15 @@ Prérequis : Docker Desktop en mode conteneurs Linux et Python 3. Exécuter les 
 
 ```powershell
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Renseigner les identifiants locaux dans `.env` suivant le [guide d’infrastructure](infra/README.md). Les valeurs d’exemple servent au démarrage local. Les fichiers `.env`, les jetons et les clés privées restent hors du dépôt et de l’archive.
+
+```powershell
 docker compose config --quiet
 docker compose up -d --build --wait --wait-timeout 180
 docker compose ps
 ```
-
-Renseigner les identifiants locaux dans `.env` suivant le [guide d’infrastructure](infra/README.md). Les valeurs d’exemple servent au démarrage local. Les fichiers `.env`, les jetons et les clés privées restent hors du dépôt et de l’archive.
 
 | Service | Accès avec les ports par défaut |
 |---|---|
