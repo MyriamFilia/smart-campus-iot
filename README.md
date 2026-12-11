@@ -2,13 +2,24 @@
 
 Supervision de la consommation électrique de trois compteurs répartis dans deux bâtiments. Les compteurs publient leurs relevés en MQTT chiffré par TLS. Node-RED valide chaque relevé, InfluxDB stocke les mesures et les incidents, et Grafana les affiche.
 
+Groupe G8 : cas A (supervision énergétique) et option D (sécurité réseau).
+
 **Graine utilisée : `3509`.** Elle produit le jeu de données de référence, généré et rejoué comme décrit dans [Générer les données](#générer-les-données).
 
 ## Architecture
 
-![Architecture : le rejeu Python publie en MQTT/TLS vers Mosquitto, Node-RED valide et écrit dans InfluxDB, Grafana lit InfluxDB](docs/architecture.svg)
+![Architecture : le rejeu Python publie en MQTT/TLS vers Mosquitto, publié sur 127.0.0.1:8883. Node-RED, sur les réseaux mqtt et data, valide les relevés et écrit dans InfluxDB. Grafana lit InfluxDB sur le réseau interne data et est publié sur 127.0.0.1:3000.](docs/architecture.svg)
 
 Node-RED valide les messages et écrit les mesures ou les incidents dans le bucket `smart_campus`. La mesure conserve l’horodatage UTC d’origine. Les formats MQTT, les champs InfluxDB et les résultats attendus sont décrits dans le [contrat de données](docs/contrat-donnees.md).
+
+| Service | Image | Rôle | Réseaux | Port publié sur l’hôte |
+|---|---|---|---|---|
+| Mosquitto | `eclipse-mosquitto:2.0.23-openssl`, complétée par `infra/mosquitto/` | Broker MQTT : TLS, comptes et ACL | `mqtt` | `127.0.0.1:8883` |
+| Node-RED | `nodered/node-red:4.1.18-22` | Validation, détection des anomalies, écriture dans InfluxDB | `mqtt`, `data` | `127.0.0.1:1880` |
+| InfluxDB | `influxdb:2.8.0-alpine`, complétée par `infra/influxdb/` | Stockage des mesures et des incidents | `data` | aucun |
+| Grafana | `grafana/grafana:12.4.16` | Tableaux de bord | `data`, `web` | `127.0.0.1:3000` |
+
+Le réseau `data` est interne : InfluxDB n’est joignable que par Node-RED et Grafana. Les ports publiés écoutent uniquement sur `127.0.0.1`.
 
 | Dossier | Contenu |
 |---|---|
@@ -18,15 +29,14 @@ Node-RED valide les messages et écrit les mesures ou les incidents dans le buck
 | `ressources/` | Simulateur de compteurs : génération du CSV et rejeu MQTT |
 | `scripts/` | Rejeu complet du CSV énergie |
 | `tests/` | Test de bout en bout du rejeu |
-| `docs/` | Contrat de données et schéma d’architecture |
+| `docs/` | Contrat de données, schéma d’architecture, captures et preuves de recette |
 
 ## Prérequis
 
-- Windows avec PowerShell
-- Docker Desktop en mode conteneurs Linux
-- Python 3
+- Docker avec Docker Compose v2 : Docker Desktop sous Windows ou macOS, ou Docker Engine 25 ou plus récent avec le plugin Compose sous Linux.
+- Python 3 avec le module `venv`. Sous Debian ou Ubuntu, installer le paquet `python3-venv`.
 
-Exécuter toutes les commandes depuis la racine du dépôt.
+Les commandes ci-dessous sont écrites pour Windows PowerShell, où la procédure complète a été validée. Pour macOS et Linux, voir la [variante macOS et Linux](#variante-macos-et-linux). Exécuter toutes les commandes depuis la racine du dépôt.
 
 ## Démarrage
 
@@ -95,8 +105,8 @@ Le dossier `ressources` contient le simulateur de compteurs. `generer_donnees.py
 ```powershell
 # Créer l’environnement Python du projet (sans effet s’il existe déjà)
 python -m venv .venv
-# Installer la bibliothèque MQTT utilisée par rejeu.py et par le test
-.\.venv\Scripts\python.exe -m pip install 'paho-mqtt>=2,<3'
+# Installer la version testée de paho-mqtt, utilisée par les scripts de rejeu et par le test
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 # Choisir un nom de CSV daté à la minute, pour garder chaque jeu généré
 $csv = "ressources\donnees-3509-$(Get-Date -Format yyyyMMdd-HHmm).csv"
 # Générer 24 h de relevés, un toutes les 5 minutes par compteur
@@ -207,6 +217,84 @@ while (-not (docker compose --env-file .env logs --since $depuis node-red | Sele
 
 InfluxDB conserve les points et les événements déjà écrits. Rejouer le même CSV réécrit les mêmes points et événements aux mêmes dates, sans doublon. La recette `--complet` exige en revanche toujours une plage UTC vide dans InfluxDB : pour la relancer, démarrer une [pile de test](#isoler-les-données) avec des volumes vierges.
 
+## Variante macOS et Linux
+
+Les scripts Python et les fichiers Compose ne dépendent pas de Windows. Seule la syntaxe du shell change.
+
+| Windows PowerShell | macOS et Linux (bash ou zsh) |
+|---|---|
+| `if (-not (Test-Path .env)) { Copy-Item .env.example .env }` | `[ -f .env ] \|\| cp .env.example .env` |
+| `python -m venv .venv` | `python3 -m venv .venv` |
+| `.\.venv\Scripts\python.exe` | `.venv/bin/python` |
+| `$csv = "ressources\donnees-3509-$(Get-Date -Format yyyyMMdd-HHmm).csv"` | `csv="ressources/donnees-3509-$(date +%Y%m%d-%H%M).csv"` |
+| `$env:NOM = 'valeur'` | `export NOM=valeur` |
+| `$env:TEMP\smart-campus-mqtt-ca.crt` | `"${TMPDIR:-/tmp}/smart-campus-mqtt-ca.crt"` |
+
+Les commandes `docker compose` sont identiques. Le hash Node-RED se génère avec la même commande, sans la précaution sur le BOM propre à PowerShell.
+
+```bash
+# Configuration locale, puis remplacer chaque valeur a-remplacer-… dans .env
+[ -f .env ] || cp .env.example .env
+docker compose run --rm --no-deps --entrypoint node-red node-red admin hash-pw
+# Démarrer la pile
+docker compose config --quiet
+docker compose up -d --build --wait --wait-timeout 180
+# Environnement Python et jeu de la graine 3509
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+csv="ressources/donnees-3509-$(date +%Y%m%d-%H%M).csv"
+.venv/bin/python ressources/generer_donnees.py --cas energie --graine 3509 --sortie "$csv"
+# Test rapide 3/3
+.venv/bin/python tests/recette_rejeu.py --env-file .env --csv "$csv"
+```
+
+Recette complète sur une pile isolée, dans le même terminal :
+
+```bash
+export COMPOSE_PROJECT_NAME="smart-campus-recette-$(date +%Y%m%d%H%M%S)" MQTT_TLS_PORT=28883 NODE_RED_PORT=21880 GRAFANA_PORT=23000
+docker compose --env-file .env up -d --build --wait --wait-timeout 180
+.venv/bin/python tests/recette_rejeu.py --complet --env-file .env --csv "$csv"
+```
+
+Réinitialiser la détection avant une démo :
+
+```bash
+depuis=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+docker compose --env-file .env restart node-red
+n=0
+until docker compose --env-file .env logs --since "$depuis" node-red | grep -q 'Connected to broker'; do
+  n=$((n + 1)); [ "$n" -le 60 ] || { echo "Node-RED n’est pas connecté à Mosquitto après 60 s."; break; }
+  sleep 1
+done
+```
+
+**Ce qui a été testé.** La procédure Windows a été validée de bout en bout sur un clone propre du commit `111f481`. Les commandes en syntaxe bash (`docker compose`, variables exportées, boucle de réinitialisation, hash Node-RED) ont été exécutées sous Windows avec Git Bash. Sous Linux, un conteneur Debian (Python 3.12, x86_64) relié au réseau `mqtt` de la pile a installé `requirements.txt` dans un environnement `venv`, généré le jeu 3509 et rejoué ses 840 relevés avec `scripts/rejeu_complet.py` : 839 mesures et 5 événements conformes. Le démarrage de la pile et `tests/recette_rejeu.py` n’ont pas encore été exécutés sur un poste macOS ou Linux, ni sur un processeur ARM (Apple Silicon).
+
+## Détection d’anomalies
+
+Le nœud Node-RED « Valider la mesure » applique trois règles. Les seuils viennent de l’observation des données, détaillée dans le [contrat de données](docs/contrat-donnees.md#paramètres-de-référence-pour-la-graine-3509).
+
+| Situation | Déclenchement | Fin | Justification |
+|---|---|---|---|
+| Pic (`pic`) | Première mesure valide strictement au-dessus de **6 000 W** | Premier retour à 6 000 W ou moins : `resolu` | Les mesures ordinaires atteignent au plus 5 025,5 W sur 24 générations ; les relevés du pic atteignent au moins 8 841,8 W |
+| Silence (`silence`) | Aucun relevé cohérent du compteur depuis au moins **20 minutes** du CSV | Premier relevé cohérent du compteur : `resolu` | Quatre pas de 5 minutes ; le trou de `cpt-b2-01` dure 125 minutes |
+| Valeur impossible (`valeur_impossible`) | Puissance négative ou supérieure à `PLAFOND_W` (20 000 W) | Événement unique au statut `invalide` | Le point est écarté de `mesures` et ne déforme pas les moyennes |
+
+```text
+Normal ──(pic : mesure > 6 000 W | silence : 20 min sans relevé)──▶ Ouvert
+Ouvert ──(pic : mesure ≤ 6 000 W | silence : nouveau relevé)──────▶ Résolu ──▶ Normal
+          même incident_id pour l’ouverture et la résolution
+
+Relevé dont la puissance est < 0 ou > PLAFOND_W
+  └──▶ événement valeur_impossible (statut invalide), point écarté de mesures
+```
+
+**Horloge de référence.** Le rejeu accélère le temps : à la vitesse `6000`, 24 h de relevés passent en une quinzaine de secondes. Le silence se mesure donc sur les horodatages du CSV, pas sur l’horloge de la machine. Node-RED attend le marqueur `fin-instant=1` du dernier relevé de chaque horodatage avant d’évaluer les absences (voir [Rejeu complet sur 24 h](#rejeu-complet-sur-24-h)).
+
+**Une alerte par situation.** Node-RED garde l’état de chaque compteur. L’ouverture crée un `incident_id` que la résolution reprend. Les relevés suivants d’un même pic ou d’un même silence n’ouvrent pas de nouvel incident. Les événements sont écrits dans la série `incidents` et affichés dans le [tableau des incidents](#tableau-des-incidents).
+
+Avec la graine 3509, la recette attend 840 relevés transmis, 839 mesures, un pic ouvert puis résolu sur `cpt-b1-02`, une valeur impossible à −500 W sur `cpt-b1-01` et un silence ouvert puis résolu sur `cpt-b2-01`. Les heures dépendent de la minute de génération du CSV.
+
 ## Dépannage
 
 ### Points déjà présents dans InfluxDB
@@ -264,12 +352,87 @@ docker compose down
 
 ## Sécurité
 
-Les échanges MQTT sont chiffrés avec TLS. Chaque compteur publie uniquement sur son sujet et Node-RED s’abonne avec un compte dédié. Les droits d’écriture dans InfluxDB et de lecture depuis Grafana sont distincts. InfluxDB reste accessible sur le réseau Docker de données, sans port publié sur l’hôte.
+- Les secrets restent dans `.env`, ignoré par Git. `.env.example` ne contient que des valeurs `a-remplacer-…`.
+- Au premier démarrage, Mosquitto génère une autorité de démonstration et un certificat serveur pour `mosquitto`, `localhost` et `127.0.0.1`. Les clés privées restent dans le volume `mosquitto-data`. Seul le certificat public de l’autorité est partagé, en lecture seule.
+- À chaque démarrage, Mosquitto crée son fichier de mots de passe hachés à partir des variables d’environnement. Aucun mot de passe n’est inscrit dans l’image.
+- InfluxDB crée deux jetons distincts : écriture du bucket pour Node-RED, lecture pour Grafana. Chacun est transmis par un volume monté en lecture seule.
+- L’éditeur Node-RED est protégé par un mot de passe stocké sous forme de hash bcrypt. Les identifiants du flux sont chiffrés avec `NODE_RED_CREDENTIAL_SECRET`.
+
+## Approfondissement : sécurité réseau (option D)
+
+| Mesure | Mise en œuvre |
+|---|---|
+| Chiffrement | MQTT uniquement en TLS sur le port 8883 ; aucun écouteur MQTT en clair |
+| Authentification | `allow_anonymous false` ; un compte par compteur et un compte `node-red` |
+| Contrôle d’accès | [ACL](infra/mosquitto/acl) : chaque compteur écrit seulement sur son sujet ; `node-red` lit les trois sujets |
+| Isolation | Réseaux `mqtt`, `data` (interne) et `web` ; InfluxDB n’est joignable que par Node-RED et Grafana |
+| Exposition minimale | Ports publiés sur `127.0.0.1` uniquement ; aucun port pour InfluxDB |
+
+Résultats sur `main` au commit `111f481` ([rapport](docs/preuves/option-d-main-111f481.md)) :
+
+| Essai | Attendu | Observé |
+|---|---|---|
+| `cpt-b1-01` publie sur son sujet avec l’autorité de la pile | Publication acceptée | PUBACK `0x00` (`Success`), message reçu |
+| `cpt-b1-01` publie sur le sujet de `cpt-b1-02` | Publication refusée | PUBACK `0x87` (`Not authorized`), message absent |
+| Connexion anonyme | Connexion refusée | CONNACK `0x87` (`Not authorized`) |
+| Connexion avec une autre autorité de certification | Connexion TLS refusée | Vérification du certificat en échec |
+| Ports publiés | 8883, 1880 et 3000 sur `127.0.0.1`, aucun pour InfluxDB | Conforme |
+
+## Tests
+
+| Test | Commande ou preuve | Ce qu’il vérifie |
+|---|---|---|
+| Fonctions du flux | `docker compose run --rm --no-deps --entrypoint node node-red /opt/smart-campus/flows/valider.test.js` | Validation des relevés, seuils exacts (6 000 W, 20 min), marqueur `fin-instant`, absence de doublons, relevé tardif |
+| Test rapide 3/3 | [Test rapide 3/3](#test-rapide-33) | Transport MQTT/TLS et écriture dans InfluxDB avec l’horodatage d’origine |
+| Recette complète 3509 | [Lancer la recette complète](#lancer-la-recette-complète) ; [sortie sur un clone propre de `111f481`](docs/preuves/recette-complet-3509-main-111f481.log) | 840 relevés dans l’ordre, 288 marqueurs, 839 mesures, 5 événements |
+| Option D | [Rapport](docs/preuves/option-d-main-111f481.md) | Les quatre essais et les ports publiés |
+| Tableau « Suivi énergétique » | [Validation](docs/validation-suivi-energetique.md) | Courbes, moyennes par bâtiment, dernier relevé, pic et silence |
+| Tableau « Incidents » | Captures ci-dessous | Silence ouvert puis résolu, courbe ouverte depuis le journal |
+
+Le test des fonctions du flux s’exécute dans l’image Node-RED de la pile et ne demande pas Node.js sur le poste.
+
+| Silence ouvert, plage 17:00 → 18:00 UTC | Silence résolu, plage 17:00 → 18:40 UTC |
+|---|---|
+| ![Compteur à 1 et silence de cpt-b2-01 ouvert à 16:53](docs/captures/incidents-1-silence-ouvert.png) | ![Compteur à 0, silence résolu à 18:38](docs/captures/incidents-2-silence-resolu.png) |
+
+[Courbe de `cpt-b2-01` ouverte depuis le journal](docs/captures/incidents-3-courbe-silence.png) : aucune mesure entre 16:33 et 18:38 UTC. Ces captures viennent d’un rejeu de la graine 3509 dont le premier relevé est daté du `2026-12-10T04:18:00Z`.
+
+## Choix techniques et limites
+
+**Choix**
+
+- Mosquitto, Node-RED, InfluxDB 2 (Flux) et Grafana, l’architecture proposée par l’énoncé, avec des images à version fixée.
+- L’horloge du rejeu plutôt que celle de la machine : le silence se mesure sur le temps des relevés malgré l’accélération.
+- Un rejeu dédié, `scripts/rejeu_complet.py` : trois identités MQTT comme de vrais compteurs, ordre global du CSV et marqueur MQTT 5 de fin d’horodatage. Le script du cours, `ressources/rejeu.py`, publie avec une seule identité à la fois en MQTT 3.1.1.
+- Des événements enregistrés dans InfluxDB (série `incidents`) plutôt que des alertes Grafana : l’historique des ouvertures et des résolutions reste consultable et vérifiable par la recette.
+
+**Limites**
+
+- L’état des alertes est en mémoire dans Node-RED. Un redémarrage le réinitialise. Sans ce redémarrage, un nouveau rejeu d’une plage déjà jouée n’ouvre aucune alerte.
+- Le silence est relatif : si tous les compteurs s’arrêtent, l’horloge du rejeu se fige et aucun silence n’est détecté.
+- Sans le marqueur MQTT 5 `fin-instant=1` (test rapide, `ressources/rejeu.py`), les silences ne sont pas évalués.
+- Les seuils (6 000 W, 20 min, 20 000 W) sont fixés pour la graine 3509 et communs aux trois compteurs.
+- L’autorité de certification est générée localement pour la démonstration. Grafana et Node-RED restent en HTTP, accessibles seulement sur `127.0.0.1`.
+- La session MQTT de Node-RED n’est pas persistante : les relevés publiés avant son abonnement sont perdus.
+- Les alertes sont visibles dans Grafana et enregistrées en base, sans notification externe.
 
 ## Répartition du travail
 
-| Nom | Périmètre |
+| Membre | Périmètre |
 |---|---|
-| Filia Da Silva | Plateforme, sécurité MQTT, traitement Node-RED, tableau des incidents et intégration |
-| Sandrine Angaye | Provisionnement Grafana et tableau de suivi des mesures |
-| Fatoumata Sow | Jeux de test et procédure de recette |
+| Filia Da Silva Grimaud | Plateforme, sécurité MQTT, traitement Node-RED, détection des anomalies, tableau des incidents et intégration |
+| Sandrine Angaye | Provisionnement Grafana et tableau « Suivi énergétique » |
+| Fatoumata Sow | Contrat de données, jeux de test et procédure de recette |
+
+Le détail des fichiers et des pull requests figure dans [CONTRIBUTIONS.md](CONTRIBUTIONS.md).
+
+## Sources
+
+- Énoncé « Projet Smart Campus » et ressources du cours : `ressources/generer_donnees.py`, `ressources/rejeu.py` et `ressources/Specification_des_donnees.md`.
+- Mosquitto, configuration et ACL : <https://mosquitto.org/man/mosquitto-conf-5.html>
+- Node-RED : <https://nodered.org/docs/>
+- InfluxDB 2 et Flux : <https://docs.influxdata.com/influxdb/v2/>
+- Grafana, provisionnement des sources et des tableaux : <https://grafana.com/docs/grafana/latest/administration/provisioning/>
+- paho-mqtt (client Python) : <https://eclipse.dev/paho/files/paho.mqtt.python/html/>
+- MQTT 5, propriétés utilisateur : <https://docs.oasis-open.org/mqtt/mqtt/v5.0/mqtt-v5.0.html>
+- Docker Compose, contrôles de santé : <https://docs.docker.com/reference/compose-file/services/#healthcheck>

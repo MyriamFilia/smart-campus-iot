@@ -1,0 +1,2 @@
+# Version testée avec ressources/rejeu.py, scripts/rejeu_complet.py et tests/recette_rejeu.py
+paho-mqtt==2.2.0
