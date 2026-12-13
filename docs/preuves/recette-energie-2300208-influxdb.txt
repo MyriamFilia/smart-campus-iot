@@ -1,0 +1,15 @@
+2300208
+#group,false,false,false,false,true
+#datatype,string,long,dateTime:RFC3339,double,string
+#default,mesures,,,,
+,result,table,_time,_value,capteur
+,,0,2026-12-08T10:00:00Z,800,cpt-b1-01
+,,1,2026-12-08T10:00:00Z,600,cpt-b1-02
+,,2,2026-12-08T10:00:00Z,900,cpt-b2-01
+
+#group,false,false,false,false,true,true,true
+#datatype,string,long,dateTime:RFC3339,string,string,string,string
+#default,incidents,,,,,,
+,result,table,_time,_value,capteur,incident_id,type
+,,0,2026-12-08T10:05:00Z,invalide,cpt-b1-01,valeur_impossible-cpt-b1-01-20261208T1005Z,valeur_impossible
+,,1,2026-12-08T10:10:00Z,invalide,cpt-b1-01,valeur_impossible-cpt-b1-01-20261208T1010Z,valeur_impossible
