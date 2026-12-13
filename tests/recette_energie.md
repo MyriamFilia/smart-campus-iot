@@ -2,11 +2,10 @@
 
 | Scénario | Résultat attendu | Résultat observé | Verdict |
 |---|---|---|---|
-| Essai de développement, graine 42 | Trois relevés transmis via MQTT/TLS et stockés avec leur horodatage d’origine | Trois confirmations MQTT/TLS et trois confirmations InfluxDB à 12 h 15 UTC, le 8 décembre 2026 | Réussi |
 | Mesures normales (`fixtures/mesures-normales.csv`) | Trois mesures stockées à 10 h 00 UTC. | Sur `2300208`, InfluxDB confirme 800 W, 600 W et 900 W. [Trace InfluxDB](../docs/preuves/recette-energie-2300208-influxdb.txt). | Réussi |
 | Valeur impossible (`fixtures/valeur-impossible.csv`) | À −500 W, un événement `valeur_impossible` au statut `invalide` et aucune mesure. | Sur `2300208`, InfluxDB confirme l’événement attendu pour `cpt-b1-01` à 10 h 05 UTC, sans mesure à cet instant. [Trace InfluxDB](../docs/preuves/recette-energie-2300208-influxdb.txt). | Réussi |
 | Pic de puissance (`fixtures/pic-seuil-reference.csv`) | Au seuil de 6 000 W, ouvrir un seul incident au-dessus du seuil, puis résoudre le même incident au retour à 6 000 W. | Sur `b1714ba`, le relevé à 7 500 W ouvre l’incident à 15 h 05 UTC, celui à 8 000 W ne crée pas de doublon et le retour à 6 000 W résout le même incident à 15 h 15 UTC. Les quatre mesures sont stockées. | Réussi |
-| Silence d’un compteur (`fixtures/silence.csv`) | Avec un délai de 20 minutes, ouvrir un seul incident pour `cpt-b1-01` à 11 h 20 UTC et le résoudre à 11 h 30 avec le même `incident_id`. Les autres compteurs restent actifs. | Sur `b1714ba`, 16 messages publiés. InfluxDB confirme l’ouverture et la résolution de `silence-cpt-b1-01-20261208T1120Z`. La reprise à 810 W est stockée et les deux autres compteurs ont chacun sept mesures. Trace dans `preuve-silence-reprise-valide-influxdb.txt`. | Réussi |
+| Silence d’un compteur (`fixtures/silence.csv`) | Avec un délai de 20 minutes, ouvrir un seul incident pour `cpt-b1-01` à 11 h 20 UTC et le résoudre à 11 h 30 avec le même `incident_id`. Les autres compteurs restent actifs. | Sur `b1714ba`, 16 messages publiés. InfluxDB confirme l’ouverture et la résolution de `silence-cpt-b1-01-20261208T1120Z`. La reprise à 810 W est stockée et les deux autres compteurs ont chacun sept mesures. Trace `preuve-silence-reprise-valide-influxdb.txt`, non jointe au dépôt. | Réussi |
 | Puissance au-dessus du plafond (`fixtures/au-dessus-du-plafond.csv`) | Avec un plafond de 20 000 W, le relevé à 25 000 W doit produire un événement `valeur_impossible` au statut `invalide`, sans mesure ni événement `pic`. | Sur `2300208`, à 10 h 10 UTC, InfluxDB confirme un événement `invalide` pour `cpt-b1-01`, aucune mesure et aucun événement `pic`. [Trace InfluxDB](../docs/preuves/recette-energie-2300208-influxdb.txt). | Réussi |
 ## Commandes de reproduction
 
@@ -44,25 +43,6 @@ foreach ($scenario in $scenarios) {
 
 Le redémarrage réinitialise l’état des alertes en mémoire. `Wait-NodeRed` attend que Node-RED soit de nouveau abonné à MQTT avant chaque rejeu. Contrôler ensuite les mesures et les statuts d’incident dans InfluxDB aux heures UTC des CSV et relever le commit testé. Pour les trois scénarios vérifiés sur `2300208`, consulter la [trace InfluxDB](../docs/preuves/recette-energie-2300208-influxdb.txt).
 
-## Preuves des essais sur la copie propre
-
-Essais réalisés sur Windows avec Docker Desktop, au commit `9cb4608`.
-
-- Graine 42 (`preuve-recette-propre.txt`) : trois lignes `MQTT/TLS OK`,
-  puis trois lignes `InfluxDB OK` le 8 décembre 2026 à 12 h 15 UTC.
-- Mesures normales (`preuve-mesures-normales-recette-propre.txt`) :
-
-  ```text
-  InfluxDB OK  cpt-b1-01  B1  2026-12-08T10:00:00Z  800 W
-  InfluxDB OK  cpt-b1-02  B1  2026-12-08T10:00:00Z  600 W
-  InfluxDB OK  cpt-b2-01  B2  2026-12-08T10:00:00Z  900 W
-  ```
-
-- Valeurs impossibles (`preuve-anomalies-recette-propre.txt`) : deux
-  incidents `valeur_impossible` pour `cpt-b1-01`, à 10 h 05 UTC (−500 W)
-  et à 10 h 10 UTC (25 000 W), tous deux au statut `invalide`.
-  Aucun point dans `mesures` pour ce compteur à ces deux instants.
-
 ## Cas limites du silence
 
 Essais réussis le 11 décembre 2026 sur `b1714ba`, dans la pile isolée
@@ -83,9 +63,9 @@ d’essai avec le port MQTT/TLS publié par Docker, lancer :
 & .\.venv\Scripts\python.exe .\scripts\rejeu_complet.py --fichier .\tests\fixtures\silence-reprise-invalide.csv --cafile $ca --hote localhost --port $port --vitesse 600
 ```
 
-Les sorties de rejeu confirment 12 et 14 messages publiés. Les contrôles
-InfluxDB sont conservés dans `preuve-silence-retour-20min-influxdb.txt`
-et `preuve-silence-reprise-invalide-influxdb.txt`.
+Les sorties de rejeu confirment 12 et 14 messages publiés. Les traces des
+contrôles InfluxDB, `preuve-silence-retour-20min-influxdb.txt`
+et `preuve-silence-reprise-invalide-influxdb.txt`, ne sont pas jointes au dépôt.
 
 ## Pic au seuil de référence de 6 000 W
 
@@ -103,5 +83,5 @@ les cas limites du silence, lancer sur la pile de test :
 & .\.venv\Scripts\python.exe .\scripts\rejeu_complet.py --fichier .\tests\fixtures\pic-seuil-reference.csv --cafile $ca --hote localhost --port $port --vitesse 600
 ```
 
-Traces : `preuve-pic-seuil-reference-rejeu.txt` et
-`preuve-pic-seuil-reference-influxdb.txt`.
+Traces `preuve-pic-seuil-reference-rejeu.txt` et
+`preuve-pic-seuil-reference-influxdb.txt`, non jointes au dépôt.
