@@ -19,8 +19,8 @@ Groupe G8 : cas A (supervision énergétique), option D (sécurité réseau), gr
 | #3 | Sandrine Angaye | Contrat précisé d’après le jeu de données fourni | Fusionnée |
 | #4 | Filia Da Silva Grimaud | Raccordement de Node-RED à MQTT/TLS et à InfluxDB | Fusionnée |
 | #5 | Filia Da Silva Grimaud | Plateforme Docker Compose et recette automatisée du rejeu MQTT | Fusionnée |
-| #6 | Fatoumata Sow | Jeux de test et fiche de recette énergie | En cours |
-| #7 | Fatoumata Sow | Procédure de démarrage et de rejeu de recette | En cours |
+| #6 | Fatoumata Sow | Jeux de test et fiche de recette énergie | Remplacée par #20 |
+| #7 | Fatoumata Sow | Procédure de démarrage et de rejeu de recette | Remplacée par #21 |
 | #8 | Sandrine Angaye | Provisionnement automatique des tableaux Grafana | Fusionnée |
 | #9 | Fatoumata Sow | Clarification du contrat et de la recette | Fusionnée |
 | #10 | Sandrine Angaye | Tableau « Suivi énergétique » (`grafana/dashboards/mesures.json`) | Fusionnée |
@@ -32,5 +32,10 @@ Groupe G8 : cas A (supervision énergétique), option D (sécurité réseau), gr
 | #16 | Filia Da Silva Grimaud | Détection des pics et des silences pendant le rejeu | Fusionnée |
 | #17 | Filia Da Silva Grimaud | Tableau Grafana des incidents | Fusionnée |
 | #18 | Filia Da Silva Grimaud | Délai de démarrage de Grafana sur une pile neuve | Fusionnée |
+| #19 | Filia Da Silva Grimaud | Documentation finale : README, contributions, schéma et preuves | Fusionnée |
+| #20 | Fatoumata Sow | Jeux de test (`tests/fixtures/`) et fiche de recette énergie | Fusionnée |
+| #21 | Fatoumata Sow | Checklist de recette finale (`tests/procedure-recette.md`) | Fusionnée |
+| #22 | Filia Da Silva Grimaud | Vérification automatique des tableaux Grafana (`tests/verifier_grafana.py`) | Fusionnée |
+| #23 | Filia Da Silva Grimaud | Attente de l’abonnement de Node-RED avant les rejeux de recette | Fusionnée |
 
 Les fichiers `ressources/generer_donnees.py`, `ressources/rejeu.py` et `ressources/Specification_des_donnees.md` proviennent des ressources du cours. Ils ont été ajoutés au dépôt pour rendre le rejeu reproductible.
