@@ -75,6 +75,24 @@ docker compose up -d --build --wait --wait-timeout 180
 docker compose ps
 ```
 
+Le healthcheck de Node-RED ne teste que son interface HTTP, et les relevés publiés avant son abonnement MQTT sont perdus. Avant chaque rejeu, la procédure attend donc la ligne `Connected to broker` dans le journal du conteneur Node-RED **en service**, lue depuis son heure de démarrage : une connexion d’un démarrage précédent ne compte pas. Définir la fonction suivante dans la session de recette, à refaire dans toute nouvelle session :
+
+```powershell
+# Attendre au plus 60 s l’abonnement MQTT de Node-RED depuis le démarrage de son conteneur actuel
+function Wait-NodeRed {
+    $id = docker compose ps -q node-red
+    if (-not $id) { throw "Node-RED n’est pas démarré dans ce projet Compose : rejeu annulé." }
+    $depuis = docker inspect --format '{{.State.StartedAt}}' $id
+    $limite = (Get-Date).AddSeconds(60)
+    while (-not (docker compose logs --since $depuis node-red | Select-String -Quiet 'Connected to broker')) {
+        if ((Get-Date) -gt $limite) { throw "Node-RED n’est pas connecté à Mosquitto 60 s après son démarrage ($depuis) : rejeu annulé. Consulter docker compose logs node-red." }
+        Start-Sleep -Seconds 1
+    }
+}
+```
+
+Les rejeux appellent `Wait-NodeRed` sur la même ligne : si l’attente expire, l’erreur arrête la ligne et le rejeu n’est pas lancé.
+
 | Service | Accès avec les ports par défaut |
 |---|---|
 | Mosquitto | `mqtts://localhost:8883` |
@@ -120,8 +138,8 @@ Le générateur arrondit les horodatages à la minute. Deux générations dans l
 Avec la pile démarrée, utiliser le fichier d’environnement de la pile.
 
 ```powershell
-# Rejouer les trois premiers relevés du CSV et vérifier leur arrivée dans InfluxDB
-.\.venv\Scripts\python.exe tests\recette_rejeu.py --env-file .env --csv $csv
+# Attendre l’abonnement de Node-RED, puis rejouer les trois premiers relevés du CSV et vérifier leur arrivée dans InfluxDB
+Wait-NodeRed; .\.venv\Scripts\python.exe tests\recette_rejeu.py --env-file .env --csv $csv
 ```
 
 Le [test automatisé](tests/recette_rejeu.py) rejoue en MQTT/TLS les **trois relevés du premier horodatage**, un par compteur. Il vérifie d’abord leur absence en base. Après le rejeu, il interroge le bucket `smart_campus` avec le jeton de lecture et vérifie les **3/3 points attendus** dans la série `mesures`. Il compare le champ `puissance_w`, les tags `capteur` et `batiment`, ainsi que l’égalité exacte de `_time` avec l’horodatage UTC du CSV. En cas de succès, il affiche une ligne `InfluxDB OK` par compteur. Le test ne fait aucune écriture directe dans InfluxDB : les points vérifiés sont ceux écrits par le flux Node-RED.
@@ -181,10 +199,10 @@ docker compose --env-file .env up -d --build --wait --wait-timeout 180
 
 ### Lancer la recette complète
 
-Dans la même session PowerShell, réutiliser `$csv` du [jeu généré avec la graine 3509](#générer-les-données).
+Dans la même session PowerShell, réutiliser `$csv` du [jeu généré avec la graine 3509](#générer-les-données) et la fonction [`Wait-NodeRed`](#lancer-la-pile). Elle vise le projet isolé grâce à `COMPOSE_PROJECT_NAME`.
 
 ```powershell
-.\.venv\Scripts\python.exe tests\recette_rejeu.py --complet --env-file .env --csv $csv
+Wait-NodeRed; .\.venv\Scripts\python.exe tests\recette_rejeu.py --complet --env-file .env --csv $csv
 ```
 
 La recette récupère le certificat de l’autorité et les identifiants depuis Mosquitto, puis lance le rejeu à une vitesse de `6000`. Elle vérifie les **840 publications MQTT** et compare, dans l’ordre, les **840 messages reçus** avec les lignes du CSV. Dans InfluxDB, elle compare les **839 points de `mesures`** au CSV et vérifie que le relevé à **−500 W** produit un seul événement `valeur_impossible` au statut `invalide`, sans point dans `mesures` pour ce compteur à cet horodatage.
@@ -211,16 +229,10 @@ Conserver le CSV, sa plage UTC et la sortie de la recette avec le commit testé.
 
 Arrêter le rejeu en cours et redémarrer Node-RED dans le projet Compose de la démo. Le redémarrage réinitialise l’état des alertes : le suivi en mémoire des compteurs, des pics, des silences et de l’horloge du CSV. Sans ce redémarrage, un nouveau rejeu d’une plage déjà jouée écrit les mesures, mais ne produit aucune alerte, et le nœud « Valider la mesure » passe au statut jaune.
 
-Le healthcheck de Node-RED ne teste que son interface HTTP. Les relevés publiés avant son abonnement MQTT sont perdus. Attendre donc la ligne `Connected to broker` dans ses journaux avant de lancer le rejeu :
+Les relevés publiés avant son abonnement MQTT sont perdus. Après le redémarrage, attendre cet abonnement avec la fonction [`Wait-NodeRed`](#lancer-la-pile) avant de lancer le rejeu. Elle lit le journal depuis le nouveau démarrage et s’arrête en erreur après 60 s :
 
 ```powershell
-$depuis = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-docker compose --env-file .env restart node-red
-$limite = (Get-Date).AddSeconds(60)
-while (-not (docker compose --env-file .env logs --since $depuis node-red | Select-String -Quiet 'Connected to broker')) {
-    if ((Get-Date) -gt $limite) { throw "Node-RED n’est pas connecté à Mosquitto après 60 s." }
-    Start-Sleep -Seconds 1
-}
+docker compose --env-file .env restart node-red; Wait-NodeRed
 ```
 
 InfluxDB conserve les points et les événements déjà écrits. Rejouer le même CSV réécrit les mêmes points et événements aux mêmes dates, sans doublon. La recette `--complet` exige en revanche toujours une plage UTC vide dans InfluxDB : pour la relancer, démarrer une [pile de test](#isoler-les-données) avec des volumes vierges.
@@ -247,13 +259,24 @@ docker compose run --rm --no-deps --entrypoint node-red node-red admin hash-pw
 # Démarrer la pile
 docker compose config --quiet
 docker compose up -d --build --wait --wait-timeout 180
+# Attendre au plus 60 s l’abonnement MQTT de Node-RED depuis le démarrage de son conteneur actuel
+attendre_node_red() {
+  id=$(docker compose ps -q node-red)
+  [ -n "$id" ] || { echo "Node-RED n’est pas démarré dans ce projet Compose : rejeu annulé." >&2; return 1; }
+  depuis=$(docker inspect --format '{{.State.StartedAt}}' "$id")
+  limite=$((SECONDS + 60))
+  until docker compose logs --since "$depuis" node-red | grep -q 'Connected to broker'; do
+    [ "$SECONDS" -lt "$limite" ] || { echo "Node-RED n’est pas connecté à Mosquitto 60 s après son démarrage ($depuis) : rejeu annulé. Consulter docker compose logs node-red." >&2; return 1; }
+    sleep 1
+  done
+}
 # Environnement Python et jeu de la graine 3509
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 csv="ressources/donnees-3509-$(date +%Y%m%d-%H%M).csv"
 .venv/bin/python ressources/generer_donnees.py --cas energie --graine 3509 --sortie "$csv"
-# Test rapide 3/3
-.venv/bin/python tests/recette_rejeu.py --env-file .env --csv "$csv"
+# Test rapide 3/3, lancé seulement si Node-RED est abonné
+attendre_node_red && .venv/bin/python tests/recette_rejeu.py --env-file .env --csv "$csv"
 ```
 
 Recette complète sur une pile isolée, dans le même terminal :
@@ -261,23 +284,19 @@ Recette complète sur une pile isolée, dans le même terminal :
 ```bash
 export COMPOSE_PROJECT_NAME="smart-campus-recette-$(date +%Y%m%d%H%M%S)" MQTT_TLS_PORT=28883 NODE_RED_PORT=21880 GRAFANA_PORT=23000
 docker compose --env-file .env up -d --build --wait --wait-timeout 180
-.venv/bin/python tests/recette_rejeu.py --complet --env-file .env --csv "$csv"
-.venv/bin/python tests/verifier_grafana.py --env-file .env --csv "$csv"
+# Chaque étape ne part que si la précédente a réussi
+attendre_node_red &&
+  .venv/bin/python tests/recette_rejeu.py --complet --env-file .env --csv "$csv" &&
+  .venv/bin/python tests/verifier_grafana.py --env-file .env --csv "$csv"
 ```
 
-Réinitialiser la détection avant une démo :
+Réinitialiser la détection avant une démo, avec la même fonction d’attente (code de sortie non nul si Node-RED ne se reconnecte pas) :
 
 ```bash
-depuis=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-docker compose --env-file .env restart node-red
-n=0
-until docker compose --env-file .env logs --since "$depuis" node-red | grep -q 'Connected to broker'; do
-  n=$((n + 1)); [ "$n" -le 60 ] || { echo "Node-RED n’est pas connecté à Mosquitto après 60 s."; break; }
-  sleep 1
-done
+docker compose --env-file .env restart node-red && attendre_node_red
 ```
 
-**Ce qui a été testé.** La procédure Windows a été validée de bout en bout sur un clone propre du commit `111f481`. Les commandes en syntaxe bash (`docker compose`, variables exportées, boucle de réinitialisation, hash Node-RED) ont été exécutées sous Windows avec Git Bash. Sous Linux, un conteneur Debian (Python 3.12, x86_64) relié au réseau `mqtt` de la pile a installé `requirements.txt` dans un environnement `venv`, généré le jeu 3509 et rejoué ses 840 relevés avec `scripts/rejeu_complet.py` : 839 mesures et 5 événements conformes.
+**Ce qui a été testé.** La procédure Windows a été validée de bout en bout sur un clone propre du commit `111f481`. Les commandes en syntaxe bash (`docker compose`, variables exportées, hash Node-RED) ont été exécutées sous Windows avec Git Bash. Sous Linux, un conteneur Debian (Python 3.12, x86_64) relié au réseau `mqtt` de la pile a installé `requirements.txt` dans un environnement `venv`, généré le jeu 3509 et rejoué ses 840 relevés avec `scripts/rejeu_complet.py` : 839 mesures et 5 événements conformes. L’attente de l’abonnement de Node-RED (`Wait-NodeRed` et `attendre_node_red`) a été testée sous Windows PowerShell et Git Bash, sur `c7659ff` : rejeu lancé sur une pile prête ; arrêt au bout de 60 s quand la seule connexion du journal date d’un démarrage précédent ; arrêt immédiat quand Node-RED est arrêté. La réinitialisation avant une démo, qui appelle la même fonction après le redémarrage, réussit sur une pile saine et s’arrête en erreur, avec un code non nul en bash, quand Mosquitto est arrêté. Dans Git Bash, le bloc de recette complète ne lance ni `--complet` ni `verifier_grafana.py` si l’attente échoue, ni `verifier_grafana.py` si `--complet` échoue. Sous PowerShell, le test rapide et la recette complète ont réussi avec l’attente, chacun sur une pile neuve.
 
 ## Détection d’anomalies
 
