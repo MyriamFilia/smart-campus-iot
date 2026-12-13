@@ -2,58 +2,47 @@
 
 | Scénario | Résultat attendu | Résultat observé | Verdict |
 |---|---|---|---|
-| Rejeu du CSV d’essai, graine 42 | Trois relevés transmis via MQTT/TLS et stockés avec leur horodatage d’origine | Trois confirmations MQTT/TLS et trois confirmations InfluxDB à 12 h 15 UTC, le 8 décembre 2026 | Réussi |
-| Mesures normales (`fixtures/mesures-normales.csv`) | Trois mesures stockées à 10 h UTC | InfluxDB confirme 800 W, 600 W et 900 W pour les trois compteurs | Réussi |
-| Valeur impossible (`fixtures/valeur-impossible.csv`) | Un incident au statut `invalide` et aucun point dans `mesures` pour le relevé à -500 W | MQTT/TLS confirme la réception à 10 h 05 UTC. InfluxDB contient le détail et le statut du même incident, sans point dans `mesures` | Réussi |
-| Pic de puissance (`fixtures/pic.csv`) | Avec un seuil de test de 1 000 W, ouvrir un incident à 1 500 W, garder le même incident à 1 600 W, puis le résoudre au retour à 1 000 W | Jeu de test prêt. Détection du pic absente de la version examinée. Le scénario n’a pas été exécuté sur la pile locale | À rejouer après intégration |
+| Essai de développement, graine 42 | Trois relevés transmis via MQTT/TLS et stockés avec leur horodatage d’origine | Trois confirmations MQTT/TLS et trois confirmations InfluxDB à 12 h 15 UTC, le 8 décembre 2026 | Réussi |
+| Mesures normales (`fixtures/mesures-normales.csv`) | Trois mesures stockées à 10 h 00 UTC. | Sur `2300208`, InfluxDB confirme 800 W, 600 W et 900 W. [Trace InfluxDB](../docs/preuves/recette-energie-2300208-influxdb.txt). | Réussi |
+| Valeur impossible (`fixtures/valeur-impossible.csv`) | À −500 W, un événement `valeur_impossible` au statut `invalide` et aucune mesure. | Sur `2300208`, InfluxDB confirme l’événement attendu pour `cpt-b1-01` à 10 h 05 UTC, sans mesure à cet instant. [Trace InfluxDB](../docs/preuves/recette-energie-2300208-influxdb.txt). | Réussi |
+| Pic de puissance (`fixtures/pic-seuil-reference.csv`) | Au seuil de 6 000 W, ouvrir un seul incident au-dessus du seuil, puis résoudre le même incident au retour à 6 000 W. | Sur `b1714ba`, le relevé à 7 500 W ouvre l’incident à 15 h 05 UTC, celui à 8 000 W ne crée pas de doublon et le retour à 6 000 W résout le même incident à 15 h 15 UTC. Les quatre mesures sont stockées. | Réussi |
 | Silence d’un compteur (`fixtures/silence.csv`) | Avec un délai de 20 minutes, ouvrir un seul incident pour `cpt-b1-01` à 11 h 20 UTC et le résoudre à 11 h 30 avec le même `incident_id`. Les autres compteurs restent actifs. | Sur `b1714ba`, 16 messages publiés. InfluxDB confirme l’ouverture et la résolution de `silence-cpt-b1-01-20261208T1120Z`. La reprise à 810 W est stockée et les deux autres compteurs ont chacun sept mesures. Trace dans `preuve-silence-reprise-valide-influxdb.txt`. | Réussi |
-| Puissance au-dessus du plafond (`fixtures/au-dessus-du-plafond.csv`) | Avec un plafond de 20 000 W, le relevé à 25 000 W doit produire un incident `valeur_impossible` au statut `invalide`, sans point dans `mesures` pour le même compteur au même instant. | Sur le commit `9cb4608`, MQTT/TLS a reçu le relevé de `cpt-b1-01` le 8 décembre 2026 à 10 h 10 UTC. InfluxDB contient l’incident attendu et aucun point dans `mesures`. Preuve : `preuve-anomalies-recette-propre.txt`. | Réussi |
+| Puissance au-dessus du plafond (`fixtures/au-dessus-du-plafond.csv`) | Avec un plafond de 20 000 W, le relevé à 25 000 W doit produire un événement `valeur_impossible` au statut `invalide`, sans mesure ni événement `pic`. | Sur `2300208`, à 10 h 10 UTC, InfluxDB confirme un événement `invalide` pour `cpt-b1-01`, aucune mesure et aucun événement `pic`. [Trace InfluxDB](../docs/preuves/recette-energie-2300208-influxdb.txt). | Réussi |
 ## Commandes de reproduction
 
-Suivre le README pour le démarrage de la pile, la préparation de Python et
-l’emplacement des ressources. Exécuter les commandes depuis la racine du dépôt.
-
-### Mesures normales et essai avec la graine 42
-
-Le test rapide vérifie uniquement le premier horodatage du CSV. Il exige
-un relevé de chacun des trois compteurs à cet instant.
+Depuis la racine du dépôt, démarrer une pile de test isolée en suivant le [README](../README.md). Utiliser un plafond `PLAFOND_W` de 20 000 W. Dans le même terminal, préparer les trois variables MQTT et la fonction `Wait-NodeRed` comme indiqué dans le README. Les scénarios ci-dessous utilisent les CSV de cette branche.
 
 ```powershell
-& .\.venv\Scripts\python.exe .\tests\recette_rejeu.py --env-file .env --csv .\tests\fixtures\mesures-normales.csv
+$adresse = docker compose --env-file .env port mosquitto 8883
+if ($LASTEXITCODE -ne 0 -or $adresse -notmatch ':(\d+)$') { throw 'Port MQTT/TLS introuvable.' }
+$port = [int]($adresse -replace '^.*:', '')
+
+$ca = Join-Path $env:TEMP "$env:COMPOSE_PROJECT_NAME-ca.crt"
+docker compose --env-file .env cp mosquitto:/mqtt-ca/ca.crt $ca
+if ($LASTEXITCODE -ne 0) { throw 'Copie du certificat impossible.' }
+
+$scenarios = @(
+    'mesures-normales.csv'
+    'valeur-impossible.csv'
+    'au-dessus-du-plafond.csv'
+    'pic-seuil-reference.csv'
+    'silence.csv'
+    'silence-retour-a-20min.csv'
+    'silence-reprise-invalide.csv'
+)
+
+foreach ($scenario in $scenarios) {
+    docker compose --env-file .env restart node-red
+    if ($LASTEXITCODE -ne 0) { throw 'Redemarrage de Node-RED impossible.' }
+    Wait-NodeRed
+
+    $csv = Join-Path '.\tests\fixtures' $scenario
+    & .\.venv\Scripts\python.exe .\scripts\rejeu_complet.py --fichier $csv --cafile $ca --hote localhost --port $port --vitesse 600
+    if ($LASTEXITCODE -ne 0) { throw "Echec du rejeu de $scenario." }
+}
 ```
 
-Pour reproduire l’essai de démarrage à la graine 42, passer à `--csv`
-le chemin du CSV d’essai correspondant. Utiliser une pile de test où
-les points du premier instant ne sont pas déjà présents.
-
-### Pic et valeurs impossibles
-
-Lancer séparément chaque scénario. Pour le pic, régler le seuil de test
-de `cpt-b1-01` à **1 000 W**. Le seuil de référence du contrat est **6 000 W**.
-Pour les deux valeurs impossibles, utiliser le plafond de **20 000 W**.
-
-```powershell
-# Choisir un fichier : pic.csv, valeur-impossible.csv ou au-dessus-du-plafond.csv
-$scenario = 'pic.csv'
-$ca = Join-Path ([System.IO.Path]::GetTempPath()) 'smart-campus-recette-ca.crt'
-docker compose cp mosquitto:/mqtt-ca/ca.crt $ca
-$port = ((docker compose port mosquitto 8883) -split ':')[-1]
-$motDePasse = docker compose exec -T mosquitto printenv MQTT_CPT_B1_01_PASSWORD
-& .\.venv\Scripts\python.exe .\ressources\rejeu.py --fichier ".\tests\fixtures\$scenario" --hote localhost --port $port --cafile $ca --utilisateur cpt-b1-01 --mot-de-passe $motDePasse
-Remove-Variable motDePasse
-```
-
-### Silence d’un compteur
-
-Préparer le certificat `$ca` et les trois variables MQTT comme indiqué dans le README. Depuis la racine du dépôt, sur la pile de test qui expose MQTT/TLS sur le port 18885, lancer le rejeu suivant.
-
-```powershell
-& .\.venv\Scripts\python.exe .\scripts\rejeu_complet.py --fichier .\tests\fixtures\silence.csv --cafile $ca --hote localhost --port 18885 --vitesse 600
-```
-
-Vérifier dans InfluxDB une seule ouverture à 11 h 20 UTC et une résolution à 11 h 30 UTC pour `cpt-b1-01`, avec le même `incident_id`. Vérifier que la reprise à 810 W est stockée et que les deux autres compteurs ont chacun sept mesures.
-
-Les traces de l’essai sur `b1714ba` sont `preuve-silence-reprise-valide-rejeu.txt` et `preuve-silence-reprise-valide-influxdb.txt`.
+Le redémarrage réinitialise l’état des alertes en mémoire. `Wait-NodeRed` attend que Node-RED soit de nouveau abonné à MQTT avant chaque rejeu. Contrôler ensuite les mesures et les statuts d’incident dans InfluxDB aux heures UTC des CSV et relever le commit testé. Pour les trois scénarios vérifiés sur `2300208`, consulter la [trace InfluxDB](../docs/preuves/recette-energie-2300208-influxdb.txt).
 
 ## Preuves des essais sur la copie propre
 
@@ -87,11 +76,11 @@ en UTC, le 8 décembre 2026.
 
 Pour reproduire, préparer le certificat et les trois variables MQTT
 comme indiqué dans le README. Depuis la racine du dépôt, sur la pile
-d’essai dont le port MQTT/TLS est 18885, lancer :
+d’essai avec le port MQTT/TLS publié par Docker, lancer :
 
 ```powershell
-& .\.venv\Scripts\python.exe .\scripts\rejeu_complet.py --fichier .\tests\fixtures\silence-retour-a-20min.csv --cafile $ca --hote localhost --port 18885 --vitesse 600
-& .\.venv\Scripts\python.exe .\scripts\rejeu_complet.py --fichier .\tests\fixtures\silence-reprise-invalide.csv --cafile $ca --hote localhost --port 18885 --vitesse 600
+& .\.venv\Scripts\python.exe .\scripts\rejeu_complet.py --fichier .\tests\fixtures\silence-retour-a-20min.csv --cafile $ca --hote localhost --port $port --vitesse 600
+& .\.venv\Scripts\python.exe .\scripts\rejeu_complet.py --fichier .\tests\fixtures\silence-reprise-invalide.csv --cafile $ca --hote localhost --port $port --vitesse 600
 ```
 
 Les sorties de rejeu confirment 12 et 14 messages publiés. Les contrôles
@@ -111,9 +100,8 @@ Avec la même préparation du certificat et des variables MQTT que pour
 les cas limites du silence, lancer sur la pile de test :
 
 ```powershell
-& .\.venv\Scripts\python.exe .\scripts\rejeu_complet.py --fichier .\tests\fixtures\pic-seuil-reference.csv --cafile $ca --hote localhost --port 18885 --vitesse 600
+& .\.venv\Scripts\python.exe .\scripts\rejeu_complet.py --fichier .\tests\fixtures\pic-seuil-reference.csv --cafile $ca --hote localhost --port $port --vitesse 600
 ```
 
 Traces : `preuve-pic-seuil-reference-rejeu.txt` et
 `preuve-pic-seuil-reference-influxdb.txt`.
-Le scénario `pic.csv` reste un essai distinct prévu pour un seuil de 1 000 W.
