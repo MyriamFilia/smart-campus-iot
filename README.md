@@ -28,7 +28,7 @@ Le réseau `data` est interne : InfluxDB n’est joignable que par Node-RED et G
 | `grafana/` | Provisionnement des tableaux de bord |
 | `ressources/` | Simulateur de compteurs : génération du CSV et rejeu MQTT |
 | `scripts/` | Rejeu complet du CSV énergie |
-| `tests/` | Test de bout en bout du rejeu |
+| `tests/` | Tests de bout en bout, jeux de test, fiche et checklist de recette |
 | `docs/` | Contrat de données, schéma d’architecture, captures et preuves de recette |
 
 ## Prérequis
@@ -417,6 +417,8 @@ Résultats sur `main` au commit `111f481` ([rapport](docs/preuves/option-d-main-
 | Tableaux Grafana | [`tests/verifier_grafana.py`](tests/verifier_grafana.py), après la recette complète | Requêtes des panneaux provisionnés comparées au CSV et aux incidents attendus |
 | Tableau « Suivi énergétique » | [Validation](docs/validation-suivi-energetique.md) | Courbes, moyennes par bâtiment, dernier relevé, pic et silence |
 | Tableau « Incidents » | Captures ci-dessous | Silence ouvert puis résolu, courbe ouverte depuis le journal |
+| Jeux de test | [`tests/fixtures/`](tests/fixtures/) et [fiche de recette énergie](tests/recette_energie.md) | Mesures normales, pic au seuil de 6 000 W, silence et ses cas limites, valeurs impossibles à −500 W et 25 000 W |
+| Recette finale | [Checklist](tests/procedure-recette.md) | Recette de bout en bout sur une pile isolée, avec le résultat observé de chaque contrôle |
 
 Le test des fonctions du flux s’exécute dans l’image Node-RED de la pile et ne demande pas Node.js sur le poste.
 
@@ -444,6 +446,13 @@ Le test des fonctions du flux s’exécute dans l’image Node-RED de la pile et
 - L’autorité de certification est générée localement pour la démonstration. Grafana et Node-RED restent en HTTP, accessibles seulement sur `127.0.0.1`.
 - La session MQTT de Node-RED n’est pas persistante : les relevés publiés avant son abonnement sont perdus.
 - Les alertes sont visibles dans Grafana et enregistrées en base, sans notification externe.
+
+**Pistes d’amélioration**
+
+- Conserver l’état des alertes dans un stockage de contexte persistant de Node-RED, pour qu’un redémarrage ne le perde pas.
+- Régler les seuils par compteur plutôt qu’une valeur commune.
+- Envoyer une notification externe, par exemple une alerte Grafana par e-mail, à l’ouverture d’un incident.
+- Lancer `flows/valider.test.js` dans une intégration continue à chaque pull request.
 
 ## Répartition du travail
 
