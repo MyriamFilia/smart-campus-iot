@@ -1,0 +1,9 @@
+Commande : .\.venv\Scripts\python.exe tests\recette_rejeu.py --env-file .env --csv $csv
+CSV : donnees-3509.csv
+MQTT/TLS OK  campus/b1/energie/cpt-b1-01  2026-12-12T21:07:00Z
+MQTT/TLS OK  campus/b1/energie/cpt-b1-02  2026-12-12T21:07:00Z
+MQTT/TLS OK  campus/b2/energie/cpt-b2-01  2026-12-12T21:07:00Z
+InfluxDB OK  cpt-b1-01  B1  2026-12-12T21:07:00Z  807.8 W
+InfluxDB OK  cpt-b1-02  B1  2026-12-12T21:07:00Z  619.3 W
+InfluxDB OK  cpt-b2-01  B2  2026-12-12T21:07:00Z  896.4 W
+Code de sortie : 0

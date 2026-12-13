@@ -1,0 +1,6 @@
+Dernier releve avant le silence :
+"horodatage","capteur","batiment","puissance_w"
+"2026-12-13T09:22:00Z","cpt-b2-01","B2","3965.8"
+Premier releve a la reprise :
+"horodatage","capteur","batiment","puissance_w"
+"2026-12-13T11:27:00Z","cpt-b2-01","B2","4924.2"

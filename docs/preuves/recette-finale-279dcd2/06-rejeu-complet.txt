@@ -1,0 +1,12 @@
+Commande : .\.venv\Scripts\python.exe tests\recette_rejeu.py --complet --env-file .env --csv $csv
+840 messages publiés
+MQTT/TLS OK  840 relevés reçus dans l’ordre du CSV.
+MQTT/TLS OK  288 marqueurs fin-instant pour 288 horodatages distincts.
+InfluxDB OK  839 points dans mesures, identiques au CSV.
+InfluxDB OK  2026-12-13T06:32:00Z  pic / ouvert  pic-cpt-b1-02-20261213T0632Z
+InfluxDB OK  2026-12-13T06:47:00Z  pic / resolu  pic-cpt-b1-02-20261213T0632Z
+InfluxDB OK  2026-12-13T07:02:00Z  valeur_impossible / invalide  valeur_impossible-cpt-b1-01-20261213T0702Z
+InfluxDB OK  Puissance négative : -500 W, relevé absent de mesures.
+InfluxDB OK  2026-12-13T09:42:00Z  silence / ouvert  silence-cpt-b2-01-20261213T0942Z
+InfluxDB OK  2026-12-13T11:27:00Z  silence / resolu  silence-cpt-b2-01-20261213T0942Z
+Code de sortie : 0

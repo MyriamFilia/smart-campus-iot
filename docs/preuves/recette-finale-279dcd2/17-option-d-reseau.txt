@@ -1,0 +1,14 @@
+Commit teste : 279dcd2
+Pile : smart-campus-final-complet-20261213221444
+Ports publies :
+127.0.0.1:28885
+127.0.0.1:21882
+127.0.0.1:23002
+Associations de ports InfluxDB :
+{}
+Reseaux du conteneur InfluxDB :
+smart-campus-final-complet-20261213221444_data
+
+Reseau Docker des donnees :
+smart-campus-final-complet-20261213221444_data internal=true
+Fichiers de configuration modifies depuis 111f481 :

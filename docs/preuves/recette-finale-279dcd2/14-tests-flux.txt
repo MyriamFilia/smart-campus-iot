@@ -1,0 +1,21 @@
+Commit teste : 279dcd2
+v22.23.5
+Commande dans Node-RED : node --test /tmp/recette-finale-279dcd2-flows/valider.test.js
+TAP version 13
+# valider.test.js : OK
+# Subtest: /tmp/recette-finale-279dcd2-flows/valider.test.js
+ok 1 - /tmp/recette-finale-279dcd2-flows/valider.test.js
+  ---
+  duration_ms: 59.707226
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 72.407445
+Code de sortie : 0
