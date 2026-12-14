@@ -37,5 +37,8 @@ Groupe G8 : cas A (supervision énergétique), option D (sécurité réseau), gr
 | #21 | Fatoumata Sow | Checklist de recette finale (`tests/procedure-recette.md`) | Fusionnée |
 | #22 | Filia Da Silva Grimaud | Vérification automatique des tableaux Grafana (`tests/verifier_grafana.py`) | Fusionnée |
 | #23 | Filia Da Silva Grimaud | Attente de l’abonnement de Node-RED avant les rejeux de recette | Fusionnée |
+| #24 | Filia Da Silva Grimaud | Mise à jour des contributions | Fusionnée |
+| #25 | Filia Da Silva Grimaud | Documentation des tests et pistes d’amélioration | Fusionnée |
+| #26 | Fatoumata Sow | Recette finale, journaux et captures Grafana (`docs/preuves/recette-finale-279dcd2/`) | Fusionnée |
 
 Les fichiers `ressources/generer_donnees.py`, `ressources/rejeu.py` et `ressources/Specification_des_donnees.md` proviennent des ressources du cours. Ils ont été ajoutés au dépôt pour rendre le rejeu reproductible.
