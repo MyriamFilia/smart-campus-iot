@@ -1,0 +1,25 @@
+Commit teste : 279dcd2
+Pile : smart-campus-final-energie-20261213225921
+MQTT/TLS : 127.0.0.1:28886
+Plafond : 20000 W
+Scenario : mesures-normales.csv
+3 messages publiés
+Code de sortie : 0
+Scenario : valeur-impossible.csv
+1 messages publiés
+Code de sortie : 0
+Scenario : au-dessus-du-plafond.csv
+1 messages publiés
+Code de sortie : 0
+Scenario : pic-seuil-reference.csv
+12 messages publiés
+Code de sortie : 0
+Scenario : silence.csv
+16 messages publiés
+Code de sortie : 0
+Scenario : silence-retour-a-20min.csv
+12 messages publiés
+Code de sortie : 0
+Scenario : silence-reprise-invalide.csv
+14 messages publiés
+Code de sortie : 0

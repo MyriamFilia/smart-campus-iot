@@ -1,0 +1,5 @@
+NAME                                                   IMAGE                                                COMMAND                  SERVICE     CREATED              STATUS                        PORTS
+smart-campus-final-rapide-20261213220926-grafana-1     grafana/grafana:12.4.16                              "/bin/sh -ec 'INFLUXÔÇª"   grafana     About a minute ago   Up About a minute (healthy)   127.0.0.1:23001->3000/tcp
+smart-campus-final-rapide-20261213220926-influxdb-1    smart-campus-final-rapide-20261213220926-influxdb    "/entrypoint.sh inflÔÇª"   influxdb    About a minute ago   Up About a minute (healthy)   8086/tcp
+smart-campus-final-rapide-20261213220926-mosquitto-1   smart-campus-final-rapide-20261213220926-mosquitto   "/usr/local/bin/starÔÇª"   mosquitto   About a minute ago   Up About a minute (healthy)   127.0.0.1:28884->8883/tcp
+smart-campus-final-rapide-20261213220926-node-red-1    nodered/node-red:4.1.18-22                           "./entrypoint.sh --sÔÇª"   node-red    About a minute ago   Up About a minute (healthy)   127.0.0.1:21881->1880/tcp

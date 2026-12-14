@@ -1,0 +1,21 @@
+Grafana OK  source InfluxDB : datasource is working. 1 buckets found
+Grafana OK  tableau « Suivi énergétique » provisionné dans le dossier Smart Campus
+Grafana OK  tableau « Incidents » provisionné dans le dossier Smart Campus
+Grafana OK  panneau 01 : 839 points identiques au CSV
+Grafana OK  panneau 02 : 187 moyennes de 15 min égales au calcul sur le CSV, relevé à -500 W exclu
+Grafana OK  panneau 03 : dernier relevé valide de chaque compteur identique au CSV
+Grafana OK  incidents ouverts avant le premier événement (2026-12-13T06:32:00Z) : 0
+Grafana OK  incidents ouverts à l’ouverture du pic (2026-12-13T06:32:01Z) : 1
+Grafana OK  incidents ouverts après la résolution du pic (2026-12-13T06:47:01Z) : 0
+Grafana OK  incidents ouverts après la valeur impossible (2026-12-13T07:02:01Z) : 0
+Grafana OK  incidents ouverts à l’ouverture du silence (2026-12-13T09:42:01Z) : 1
+Grafana OK  incidents ouverts silence ouvert avant le début de la plage (2026-12-13T11:27:00Z) : 1
+Grafana OK  incidents ouverts après la résolution du silence (2026-12-13T11:27:01Z) : 0
+Grafana OK  incidents ouverts filtrés sur B1 pendant le silence de B2 : 0
+Grafana OK  incidents en cours pendant le silence : silence-cpt-b2-01-20261213T0942Z
+Grafana OK  journal sur la plage du CSV : 5 événements attendus
+Grafana OK  journal filtré sur le silence, plage terminée avant la résolution : ouverture seule
+Grafana OK  journal filtré sur le silence, plage étendue : ouverture et résolution
+Grafana OK  journal avec une saisie piégée : aucun événement, aucune erreur
+Grafana OK  journal filtré sur B1 : 3 événements
+Code de sortie : 0
